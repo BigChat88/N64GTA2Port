@@ -288,6 +288,16 @@ int main(void)
 #define N64_MENU_320 1
 #endif
 void gta2_frame_set_hud(int on); /* frame_n64.cpp */
+/* MARGIN, Options menu: a black border for TVs that crop the edges of the image (VI dots, 640x480 base). Off = N64_OVERSCAN_X/Y */
+#ifndef N64_MARGIN_X
+#define N64_MARGIN_X 24
+#endif
+#ifndef N64_MARGIN_Y
+#define N64_MARGIN_Y 16
+#endif
+static int g_margin;
+int gta2_n64_get_margin(void) { return g_margin; }
+void gta2_n64_set_margin(int on) { g_margin = on ? 1 : 0; }
 /* Limit of the display, Options menu: on/off */
 static int g_fps_limit = 1;
 int gta2_n64_get_fps_limit(void) { return g_fps_limit; }
@@ -310,7 +320,8 @@ void gta2_n64_update_video_mode(void)
         if (small) display_change(RESOLUTION_320x240, DEPTH_16_BPP, 2, GAMMA_NONE, FILTERS_RESAMPLE);
         else display_change(RESOLUTION_640x240, DEPTH_16_BPP, 2, GAMMA_NONE, FILTERS_DISABLED);
     }
-    vi_set_borders((vi_borders_t){ N64_OVERSCAN_X, N64_OVERSCAN_X, N64_OVERSCAN_Y, N64_OVERSCAN_Y });
+    const int mx = g_margin ? N64_MARGIN_X : N64_OVERSCAN_X, my = g_margin ? N64_MARGIN_Y : N64_OVERSCAN_Y;
+    vi_set_borders((vi_borders_t){ mx, mx, my, my });
 }
 
 /* ---- DragonFS folder listing with wildcard (used by _findfirst) ---- */

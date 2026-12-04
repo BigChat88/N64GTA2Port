@@ -1065,10 +1065,10 @@ index c010fb9..2543888 100644
      x += other.x;
      y += other.y;
 diff --git a/Source/Frontend.cpp b/Source/Frontend.cpp
-index d795ddf..44a3409 100644
+index d795ddf..9d2e1cd 100644
 --- a/Source/Frontend.cpp
 +++ b/Source/Frontend.cpp
-@@ -37,6 +37,134 @@
+@@ -37,6 +37,141 @@
  #pragma comment(lib, "dxguid.lib")
  
  void Start_GTA2Manager_5E4DE0();
@@ -1085,6 +1085,8 @@ index d795ddf..44a3409 100644
 +extern "C" void gta2_n64_set_fps_limit(int on);
 +extern "C" int gta2_n64_get_rumble(void);
 +extern "C" void gta2_n64_set_rumble(int on);
++extern "C" int gta2_n64_get_margin(void); // main_n64.c: 1 = black border for TVs that crop the image
++extern "C" void gta2_n64_set_margin(int on);
 +extern "C" int gta2_n64_get_population(void); // Char_Pool.cpp
 +extern "C" void gta2_n64_set_population(int level);
 +extern "C" int gta2_n64_get_traffic(void);
@@ -1095,7 +1097,7 @@ index d795ddf..44a3409 100644
 +// Options page rows: 0 music, 1 effects, 2 language, 3 time of day, 4 mode (performance/quality), 5 limit of 30 FPS, 6 pedestrians, 7 traffic, 8 rumble; 9 = BACK
 +enum
 +{
-+    N64_OPT_ROWS = 9,
++    N64_OPT_ROWS = 10,
 +    N64_OPT_TOP = 195 // y of the first row: high enough to clear the logo at the bottom of the page
 +};
 +
@@ -1128,6 +1130,7 @@ index d795ddf..44a3409 100644
 +    o[6].field_6E_horizontal_selected_idx = (u16)gta2_n64_get_population();
 +    o[7].field_6E_horizontal_selected_idx = (u16)gta2_n64_get_traffic();
 +    o[8].field_6E_horizontal_selected_idx = (u16)gta2_n64_get_rumble();
++    o[9].field_6E_horizontal_selected_idx = (u16)gta2_n64_get_margin();
 +}
 +
 +// Applies the chosen value on row `row` of the Options page (saved on leaving the page)
@@ -1198,12 +1201,16 @@ index d795ddf..44a3409 100644
 +    {
 +        gta2_n64_set_rumble(val);
 +    }
++    else if (row == 9)
++    {
++        gta2_n64_set_margin(val);
++    }
 +}
 +#endif
  
  DEFINE_GLOBAL(Frontend*, gFrontend_67DC84, 0x67DC84);
  DEFINE_GLOBAL_INIT(u32, counter_706C4C, 0, 0x706C4C);
-@@ -358,6 +486,9 @@ void __stdcall Frontend::create_4ACFA0()
+@@ -358,6 +493,9 @@ void __stdcall Frontend::create_4ACFA0()
      {
          gFrontend_67DC84 = new Frontend();
      }
@@ -1213,7 +1220,7 @@ index d795ddf..44a3409 100644
  
      if (!bSkip_audio_67D6BE)
      {
-@@ -431,6 +562,12 @@ void Frontend::ChangeMenuPage_4B3170(u16 menu_page_idx)
+@@ -431,6 +569,12 @@ void Frontend::ChangeMenuPage_4B3170(u16 menu_page_idx)
      wchar_t quit_name[64];
  
      PlySlot_A4* pStats = GetCurrPlayerStats_4B43E0();
@@ -1226,7 +1233,7 @@ index d795ddf..44a3409 100644
      field_132_f136_idx = menu_page_idx;
  
      if (menu_page_idx == MENUPAGE_PARENTAL_CONTROL)
-@@ -726,6 +863,12 @@ void Frontend::ChangeMenuPage_4B3170(u16 menu_page_idx)
+@@ -726,6 +870,12 @@ void Frontend::ChangeMenuPage_4B3170(u16 menu_page_idx)
              Bink::OpenSlot2_5133E0(gFrontend_67DC84->intro_bik_4B5E50(), gSampManager_6FFF00.field_0_hDriver);
          }
      }
@@ -1239,7 +1246,7 @@ index d795ddf..44a3409 100644
      else if (menu_page_idx == MENUPAGE_START_MENU)
      {
          field_C9E4_last_input_time = timeGetTime();
-@@ -758,6 +901,13 @@ void Frontend::GetOptionText_4B3AF0(u16 menu_page_idx, u16 option_idx, wchar_t**
+@@ -758,6 +908,13 @@ void Frontend::GetOptionText_4B3AF0(u16 menu_page_idx, u16 option_idx, wchar_t**
      {
          u16 plyr_idx = pOption->field_6E_horizontal_selected_idx;
          wchar_t* p_wName = (wchar_t*)&gPlyDat_6FEAC0->field_26A0_plyr_stats[plyr_idx].field_90_strPlayerName;
@@ -1253,7 +1260,7 @@ index d795ddf..44a3409 100644
          if (field_110_state == FrontendState::User_Typing_New_Player_Name_3)
          {
              // player typing a name
-@@ -775,6 +925,35 @@ void Frontend::GetOptionText_4B3AF0(u16 menu_page_idx, u16 option_idx, wchar_t**
+@@ -775,6 +932,35 @@ void Frontend::GetOptionText_4B3AF0(u16 menu_page_idx, u16 option_idx, wchar_t**
              swprintf(gTmpWideStr_67C7D8, L"%s", gPlyDat_6FEAC0->field_26A0_plyr_stats[plyr_idx].field_90_strPlayerName);
          }
      }
@@ -1280,7 +1287,7 @@ index d795ddf..44a3409 100644
 +        swprintf(gTmpWideStr_67C7D8, L"%s %s", pOption->field_6_option_name_str,
 +                 gText_0x14_704DFC->Find_5B5F90(population == 2 ? "n64high" : (population == 1 ? "n64med" : "n64low")));
 +    }
-+    else if (menu_page_idx == MENUPAGE_15 && (option_idx == 5 || option_idx == 8))
++    else if (menu_page_idx == MENUPAGE_15 && (option_idx == 5 || option_idx == 8 || option_idx == 9))
 +    {
 +        swprintf(gTmpWideStr_67C7D8, L"%s %s", pOption->field_6_option_name_str,
 +                 gText_0x14_704DFC->Find_5B5F90(pOption->field_6E_horizontal_selected_idx ? "n64on" : "n64off"));
@@ -1289,7 +1296,7 @@ index d795ddf..44a3409 100644
      else if (menu_page_idx == MENUPAGE_VIEW_HIGH_SCORE && option_idx == 0)
      {
          swprintf(gTmpWideStr_67C7D8, L"%s", gText_0x14_704DFC->Find_5B5F90("hi_for"));
-@@ -984,11 +1163,13 @@ void Frontend::DrawMenu_4AD140()
+@@ -984,11 +1170,13 @@ void Frontend::DrawMenu_4AD140()
      u16 selected_option_idx;
      u16 last_xpos;
  
@@ -1303,7 +1310,7 @@ index d795ddf..44a3409 100644
  
      if (field_132_f136_idx == MENUPAGE_PLAY)
      {
-@@ -1009,8 +1190,14 @@ void Frontend::DrawMenu_4AD140()
+@@ -1009,8 +1197,14 @@ void Frontend::DrawMenu_4AD140()
          {
              u16 idx = pMenuPage->field_4_options_array[0].field_6E_horizontal_selected_idx;
              selected_option_idx = idx;
@@ -1318,7 +1325,7 @@ index d795ddf..44a3409 100644
  
              if (unk_xpos == 10)
              {
-@@ -1140,6 +1327,14 @@ void Frontend::DrawMenu_4AD140()
+@@ -1140,6 +1334,14 @@ void Frontend::DrawMenu_4AD140()
  
              x_pos = pMenuOption->field_2_x_pos;
              y_pos = pMenuOption->field_4_y_pos;
@@ -1333,7 +1340,7 @@ index d795ddf..44a3409 100644
  
              if (option_idx == pMenuPage->field_BC6_current_option_idx)
              {
-@@ -1241,9 +1436,13 @@ void Frontend::DrawMenu_4AD140()
+@@ -1241,9 +1443,13 @@ void Frontend::DrawMenu_4AD140()
          else
          {
              bool v45 = false;
@@ -1347,7 +1354,7 @@ index d795ddf..44a3409 100644
              {
                  v45 = true;
              }
-@@ -1306,7 +1505,7 @@ void Frontend::DrawMenu_4AD140()
+@@ -1306,7 +1512,7 @@ void Frontend::DrawMenu_4AD140()
          if (pMenuElement->field_1_is_it_displayed)
          {
              u16 font_type;
@@ -1356,7 +1363,7 @@ index d795ddf..44a3409 100644
  
              switch (pMenuElement->field_0_element_type)
              {
-@@ -1750,6 +1949,12 @@ void Frontend::UpdateMenuScreen_4B6780()
+@@ -1750,6 +1956,12 @@ void Frontend::UpdateMenuScreen_4B6780()
          {
              field_EE08_menu_screen = Credits_17;
          }
@@ -1369,7 +1376,7 @@ index d795ddf..44a3409 100644
          else
          {
              field_EE08_menu_screen = PlayArea1_7;
-@@ -1779,7 +1984,11 @@ void Frontend::ManageCredits_4B7A10()
+@@ -1779,7 +1991,11 @@ void Frontend::ManageCredits_4B7A10()
      {
          if (!field_C9B3_key_held)
          {
@@ -1381,7 +1388,7 @@ index d795ddf..44a3409 100644
              return;
          }
      }
-@@ -1798,7 +2007,11 @@ void Frontend::ManageCredits_4B7A10()
+@@ -1798,7 +2014,11 @@ void Frontend::ManageCredits_4B7A10()
              {
                  if (++field_1EB38_credits_line_idx == 600)
                  {
@@ -1393,7 +1400,7 @@ index d795ddf..44a3409 100644
                      return;
                  }
                  if ((field_1EB34_credits_ypos += Fix16(field_EE0E_credits.field_2_lines[field_1EB38_credits_line_idx].field_4_y_gap)) > 262124)
-@@ -1894,7 +2107,11 @@ void Frontend::UpdatePageFromUserInput_4AE2D0()
+@@ -1894,7 +2114,11 @@ void Frontend::UpdatePageFromUserInput_4AE2D0()
                      }
                      else
                      {
@@ -1405,7 +1412,7 @@ index d795ddf..44a3409 100644
                      }
                      field_EE08_menu_screen = RedBar_16;
                      field_110_state = FrontendState::Booting_Map_2;
-@@ -1935,6 +2152,12 @@ void Frontend::UpdatePageFromUserInput_4AE2D0()
+@@ -1935,6 +2159,12 @@ void Frontend::UpdatePageFromUserInput_4AE2D0()
              }
              snd1_67D818.field_0_object_type = 5;
          }
@@ -1418,7 +1425,7 @@ index d795ddf..44a3409 100644
          else if (field_132_f136_idx == MENUPAGE_PLAY && pBorg->field_BC6_current_option_idx == 0) // player
          {
              field_110_state = FrontendState::User_Typing_New_Player_Name_3;
-@@ -1952,10 +2175,18 @@ void Frontend::UpdatePageFromUserInput_4AE2D0()
+@@ -1952,10 +2182,18 @@ void Frontend::UpdatePageFromUserInput_4AE2D0()
      {
          switch (field_132_f136_idx)
          {
@@ -1437,7 +1444,7 @@ index d795ddf..44a3409 100644
              case MENUPAGE_PLAY:
              case MENUPAGE_DEAD:
              case MENUPAGE_AREA_COMPLETE:
-@@ -1969,7 +2200,11 @@ void Frontend::UpdatePageFromUserInput_4AE2D0()
+@@ -1969,7 +2207,11 @@ void Frontend::UpdatePageFromUserInput_4AE2D0()
                  ChangeMenuPage_4B3170(MENUPAGE_PLAY);
                  break;
              default:
@@ -1449,7 +1456,7 @@ index d795ddf..44a3409 100644
                  break;
          }
          snd1_67D818.field_0_object_type = 6;
-@@ -2011,6 +2246,16 @@ void Frontend::UpdatePageFromUserInput_4AE2D0()
+@@ -2011,6 +2253,16 @@ void Frontend::UpdatePageFromUserInput_4AE2D0()
                      snd1_67D818.field_0_object_type = 3;
                  }
              }
@@ -1466,7 +1473,7 @@ index d795ddf..44a3409 100644
              pBorg = v18;
          }
          else if (field_132_f136_idx == MENUPAGE_PLAY)
-@@ -2053,6 +2298,16 @@ void Frontend::UpdatePageFromUserInput_4AE2D0()
+@@ -2053,6 +2305,16 @@ void Frontend::UpdatePageFromUserInput_4AE2D0()
                      snd1_67D818.field_0_object_type = 4;
                  }
              }
@@ -1483,7 +1490,7 @@ index d795ddf..44a3409 100644
              pBorg = v18;
          }
          else if (field_132_f136_idx == MENUPAGE_PLAY)
-@@ -3102,7 +3357,14 @@ void Frontend::DrawBackground_4B6E10()
+@@ -3102,7 +3364,14 @@ void Frontend::DrawBackground_4B6E10()
      }
      else
      {
@@ -1498,7 +1505,7 @@ index d795ddf..44a3409 100644
  
          // Left side
          s32 blitRet = pgbh_BlitImage(tgaArray_61F0C8[tga_idx].field_84_img, 0, 0, 278, 480, 0, 0);
-@@ -3228,10 +3490,26 @@ void Frontend::GetTgaIdxsForMenuScreen_4B6B00(u8 a1, BYTE* pTgaIdx, BYTE* a3)
+@@ -3228,10 +3497,26 @@ void Frontend::GetTgaIdxsForMenuScreen_4B6B00(u8 a1, BYTE* pTgaIdx, BYTE* a3)
      }
  }
  
@@ -1525,7 +1532,7 @@ index d795ddf..44a3409 100644
  
      FILE* hFile = crt::fopen(tgaArray_61F0C8[idx].field_0_tga_name, "rb");
      if (!hFile)
-@@ -3533,11 +3811,19 @@ void Frontend::SetupMenuStringsOptionsElements_4B0220()
+@@ -3533,11 +3818,19 @@ void Frontend::SetupMenuStringsOptionsElements_4B0220()
      wcsncpy(field_136_menu_pages_array[0].field_4_options_array[1].field_6_option_name_str,
              gText_0x14_704DFC->Find_5B5F90("options"),
              0x32u);
@@ -1545,7 +1552,7 @@ index d795ddf..44a3409 100644
      field_136_menu_pages_array[0].field_4_options_array[2].field_80_menu_page_target = 9;
      field_136_menu_pages_array[0].field_B8A[0].field_0 = 280;
      field_136_menu_pages_array[0].field_B8A[0].field_2 = 258;
-@@ -4085,6 +4371,55 @@ void Frontend::SetupMenuStringsOptionsElements_4B0220()
+@@ -4085,6 +4378,55 @@ void Frontend::SetupMenuStringsOptionsElements_4B0220()
      field_136_menu_pages_array[14].field_B8A[0].field_2 = 348; //  TODO: check for wrong var
      field_136_menu_pages_array[14].field_BC6_current_option_idx = 0;
      field_136_menu_pages_array[14].field_BC8_default_option_idx = 0;
@@ -1557,7 +1564,7 @@ index d795ddf..44a3409 100644
 +        pg.field_2_number_of_elements = N64_OPT_ROWS * 2;
 +        const char lg = gText_0x14_704DFC->field_10_lang_code;
 +        // the text comes from the .gxt of each language (assets/lang/menu.tsv, added by tools/lang_gxt.py)
-+        static const char_type* const kNames[N64_OPT_ROWS] = {"n64mus", "n64efx", "n64lang", "n64tod", "n64mode", "n64lim", "n64pop", "n64traf", "n64rmb"};
++        static const char_type* const kNames[N64_OPT_ROWS] = {"n64mus", "n64efx", "n64lang", "n64tod", "n64mode", "n64lim", "n64pop", "n64traf", "n64rmb", "n64marg"};
 +        for (s32 o = 0; o < N64_OPT_ROWS; o++)
 +        {
 +            menu_option_0x82& op = pg.field_4_options_array[o];
@@ -5144,15 +5151,20 @@ index a150294..8237920 100644
  }
 \ No newline at end of file
 diff --git a/Source/Frontend.hpp b/Source/Frontend.hpp
-index e7545b9..2c51ea3 100644
+index e7545b9..38c2b6c 100644
 --- a/Source/Frontend.hpp
 +++ b/Source/Frontend.hpp
-@@ -127,7 +127,11 @@ struct MenuPage_0xBCA
+@@ -126,8 +126,16 @@ struct MenuPage_0xBCA
+ 
      u16 field_0_number_of_options;
      u16 field_2_number_of_elements;
-     menu_option_0x82 field_4_options_array[10];
 +#ifdef N64
-+    menu_element_0x6E field_518_elements_array[18]; // the Options page has 9 rows of 2 arrows
++    menu_option_0x82 field_4_options_array[11]; // the Options page has 10 rows and "back"
++#else
+     menu_option_0x82 field_4_options_array[10];
++#endif
++#ifdef N64
++    menu_element_0x6E field_518_elements_array[20]; // the Options page has 10 rows of 2 arrows
 +#else
      menu_element_0x6E field_518_elements_array[15];
 +#endif

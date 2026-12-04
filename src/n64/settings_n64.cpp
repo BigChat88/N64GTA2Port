@@ -20,6 +20,8 @@ extern "C" int gta2_n64_get_population(void); // Char_Pool.cpp
 extern "C" void gta2_n64_set_population(int level);
 extern "C" int gta2_n64_get_traffic(void); // Char_Pool.cpp
 extern "C" void gta2_n64_set_traffic(int level);
+extern "C" int gta2_n64_get_margin(void); // main_n64.c
+extern "C" void gta2_n64_set_margin(int on);
 extern char gN64Language; // text_0x14.cpp
 
 namespace
@@ -34,7 +36,10 @@ struct Settings
     char language;
     // last: files saved before these existed are shorter and stay valid
     uint8_t rumble, population, traffic;
+    uint8_t margin;
 };
+// Bytes after `language` that a file from an older version may lack: each is set to its default before reading
+constexpr size_t kOptionalBytes = 4;
 
 Settings Current()
 {
@@ -49,13 +54,16 @@ Settings Current()
     s.rumble = static_cast<uint8_t>(gta2_n64_get_rumble());
     s.population = static_cast<uint8_t>(gta2_n64_get_population());
     s.traffic = static_cast<uint8_t>(gta2_n64_get_traffic());
+    s.margin = static_cast<uint8_t>(gta2_n64_get_margin());
     return s;
 }
 
 bool LanguageInRom(char code)
 {
     char path[24];
-    snprintf(path, sizeof(path), "rom:/data/%c.gxt", code);
+    // A game path, like the engine's: fopen goes through gta2_fopen (port_prefix.h), which adds "rom:/" itself.
+    // Given "rom:/data/..." it looked for "rom:/rom:/data/...", never found the file and the saved language was ignored.
+    snprintf(path, sizeof(path), "data/%c.gxt", code);
     FILE* f = fopen(path, "rb");
     if (!f)
     {
@@ -81,9 +89,10 @@ extern "C" void gta2_settings_load(void)
     s.rumble = 1;
     s.population = 0;
     s.traffic = 0;
+    s.margin = 0;
     const size_t got = fread(&s, 1, sizeof(s), f);
     fclose(f);
-    if (got + 3 < sizeof(s) || memcmp(s.magic, kMagic, sizeof(kMagic)) != 0)
+    if (got + kOptionalBytes < sizeof(s) || memcmp(s.magic, kMagic, sizeof(kMagic)) != 0)
     {
         return;
     }
@@ -95,6 +104,7 @@ extern "C" void gta2_settings_load(void)
     gta2_n64_set_rumble(s.rumble);
     gta2_n64_set_population(s.population);
     gta2_n64_set_traffic(s.traffic);
+    gta2_n64_set_margin(s.margin);
     if ((s.language == 'e' || s.language == 's') && LanguageInRom(s.language))
     {
         gN64Language = s.language;

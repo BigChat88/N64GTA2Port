@@ -99,7 +99,7 @@ Pass these to `make` or `build.sh`. Most stage options also exist on `tools/pack
 | `INCLUDE_INTRO=0` | Leave out the intro movie (saves about 9.5 MB). `pack_rom.py --no-intro`, or `--intro-kbps` to change its quality |
 | `RADIO_RATE=12000` | Radio sample rate in Hz (`8000` = smaller). `pack_rom.py --radio-rate` |
 | `N64_INST=/path` | libdragon install location |
-| `OVERSCAN_X=0` `OVERSCAN_Y=0` | Safe-area borders. The default `0` is the full image; on a TV that crops the edges, try `36` and `28` |
+| `OVERSCAN_X=0` `OVERSCAN_Y=0` | Safe-area borders when the Options page's TV MARGIN is off. The default `0` is the full image. TV MARGIN on, for TVs that crop the edges, uses `24` and `16` (`N64_MARGIN_X` / `N64_MARGIN_Y`) |
 
 Compile-time tuning, passed as `EXTRA_CFLAGS="-DNAME=value ..."`. These require compiling from source:
 
