@@ -270,7 +270,7 @@ extern "C" void gta2_ramfs_tick(void)
 // Saves now: writing the FlashRAM stops the game, so it is done behind the loading screen and not on the menu page that comes next.
 extern "C" void gta2_ramfs_save_now(void)
 {
-    if (gFlash && gRetryFrames == 0)
+    if (gFlash)
     {
         SaveChanged();
     }

@@ -120,7 +120,8 @@ Compile-time tuning, passed as `EXTRA_CFLAGS="-DNAME=value ..."`. These require 
 | `N64_LIGHTS` | `0` | Initial lighting: `0` off, `1` flat, `2` smooth. The Options menu time of day overrides it |
 | `N64_LIGHT_GAIN` | `0.6` | Strength of coloured lights (`1.0` = PC) |
 | `N64_AMBIENT_FLOOR` | `100` | Minimum ambient light, 0–255 (`0` = as dark as PC) |
-| `N64_CACHE_N` | `192` | Converted-texture cache slots (4 KB each) |
+| `N64_CACHE_N` | `352` | Converted-texture cache slots (192 of 1 KB, 64 of 2 KB and 96 of 4 KB) |
+| `N64_FRAMEBUFFERS` | `2` | Framebuffers. `3` = one more picture ready in advance, for 150 KB of RAM |
 | `N64_HEAP_RESERVE_KB` | `128` | RAM the renderer caches must leave free for the engine |
 
 

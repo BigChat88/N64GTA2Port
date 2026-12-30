@@ -5,7 +5,6 @@
 // that hand out the port's renderer (gbh_*) and video (Vid_*) functions.
 #include <windows.h>
 #include <dinput.h>
-#include <deque>
 #include <stdio.h>
 #include <string.h>
 #include <stdarg.h>
@@ -29,7 +28,16 @@ bool gWindowAlive = false;
 LONG gWindowLongs[32] = {};
 int gCursorCount = 0;
 bool gShown = false;
-std::deque<MSG> gQueue;
+// Fixed: a deque asks for a new piece of memory every few messages, and the last one stays wherever the heap had room, cutting it in two
+struct MsgQueue
+{
+    MSG m[32];
+    unsigned first = 0, count = 0;
+    bool empty() const { return count == 0; }
+    MSG& front() { return m[first]; }
+    void pop_front() { first = (first + 1) % 32; --count; }
+    void push_back(const MSG& v) { if (count < 32) m[(first + count++) % 32] = v; }
+} gQueue;
 
 std::string Lower(const char* s)
 {

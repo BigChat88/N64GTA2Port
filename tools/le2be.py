@@ -40,6 +40,15 @@ def all32(c, o, n):
     assert n % 4 == 0, "size not a multiple of 4"
     c.sw(o, 4, n // 4)
 
+def sty_ppal(c, o, n):
+    """Palettes: the file keeps 64 of them side by side in each 64 KB page, one colour of each in turn. Stored one after the
+    other instead, the N64 reads a palette in one go and not in 256 separate accesses to the cartridge."""
+    assert n % 65536 == 0
+    all32(c, o, n)
+    for page in range(o, o + n, 65536):
+        w = [bytes(c.d[page + i * 4:page + i * 4 + 4]) for i in range(16384)]
+        c.d[page:page + 65536] = b''.join(w[i * 64 + k] for k in range(64) for i in range(256))
+
 def sty_sprx(c, o, n):
     assert n % 8 == 0
     for i in range(n // 8):
@@ -65,7 +74,7 @@ def sty_dels(c, o, n):
 
 STY = {
     b'PALB': all16, b'SPRB': all16, b'FONB': all16, b'SPRX': sty_sprx,
-    b'OBJI': nothing, b'PALX': all16, b'PPAL': all32, b'SPRG': nothing,
+    b'OBJI': nothing, b'PALX': all16, b'PPAL': sty_ppal, b'SPRG': nothing,
     b'TILE': nothing, b'DELS': sty_dels, b'DELX': sty_delx, b'CARI': nothing,
     b'SPEC': all16, b'RECY': nothing,
 }

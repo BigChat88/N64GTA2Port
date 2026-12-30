@@ -42,7 +42,7 @@ PLAT   := win32_n64 dinput_n64 crt_n64 settings_n64 miles_n64 bink_n64 gbh_n64 v
 
 ENGINE_OBJS := $(addprefix $(OBJ_DIR)/src/gta2_re/Source/,$(addsuffix .o,$(ENGINE)))
 PLAT_OBJS   := $(addprefix $(OBJ_DIR)/src/n64/,$(addsuffix .o,$(PLAT)))
-OBJS := $(ENGINE_OBJS) $(PLAT_OBJS) $(OBJ_DIR)/src/n64/main_n64.o $(OBJ_DIR)/src/n64/exc_fix.o $(OBJ_DIR)/src/n64/render_n64.o $(OBJ_DIR)/src/n64/audio_n64.o $(OBJ_DIR)/src/n64/intro_n64.o $(OBJ_DIR)/src/n64/logo_n64.o $(OBJ_DIR)/src/n64/savefs_n64.o
+OBJS := $(ENGINE_OBJS) $(PLAT_OBJS) $(OBJ_DIR)/src/n64/main_n64.o $(OBJ_DIR)/src/n64/exc_fix.o $(OBJ_DIR)/src/n64/render_n64.o $(BUILD_DIR)/src/n64/rsp_gta2map.o $(OBJ_DIR)/src/n64/audio_n64.o $(OBJ_DIR)/src/n64/intro_n64.o $(OBJ_DIR)/src/n64/logo_n64.o $(OBJ_DIR)/src/n64/savefs_n64.o
 
 # -fcheck-new: operator new returns null here instead of throwing. Without the flag the compiler assumes it succeeded and removes the
 # engine's own out of memory checks, so a failed allocation went on writing at address 0.
@@ -55,9 +55,15 @@ CXX_ENGINE = $(CXX_STD) -fshort-wchar -fms-extensions -fpermissive -w -DGTA2_POR
 # Heaviest files per frame (map, sprites, collision, car physics, math, and the logic of pedestrians, cars, objects and sound): -O2 (faster, larger code).
 HOT_ENGINE := MapRenderer sprite SpriteRenderer_1C SpriteGrid_400 Draw map_0x370 collide CarPhysics_B0 Fix16_Point fix16 ang16 angle \
               Ped Char_Pool PedGroup Car_BC CarAI_78 Object_5C sound_obj cSampleManager
+ENGINE_OPT ?= -Os
+HOT_OPT ?= -O2
+# The whole game is optimized as one piece at link time: small functions of one file end up inside the loops of another (3 ms less per frame).
+LTO ?= -flto -fno-fat-lto-objects
+override ENGINE_OPT += $(LTO)
+override HOT_OPT += $(LTO)
 HOT_OBJS := $(addprefix $(OBJ_DIR)/src/gta2_re/Source/,$(addsuffix .o,$(HOT_ENGINE)))
-$(filter-out $(HOT_OBJS),$(ENGINE_OBJS)): N64_CXXFLAGS += -Os
-$(HOT_OBJS): N64_CXXFLAGS += -O2
+$(filter-out $(HOT_OBJS),$(ENGINE_OBJS)): N64_CXXFLAGS += $(ENGINE_OPT)
+$(HOT_OBJS): N64_CXXFLAGS += $(HOT_OPT)
 
 # crt_stubs.cpp uses dynamic exception specifications (invalid in C++17); the n64 layer was validated in C++14.
 $(OBJ_DIR)/src/gta2_re/Source/crt_stubs.o $(PLAT_OBJS): CXX_STD = -std=gnu++14
@@ -73,11 +79,14 @@ OVERSCAN_Y ?= 0
 $(OBJ_DIR)/src/n64/main_n64.o: N64_CFLAGS += -DN64_OVERSCAN_X=$(OVERSCAN_X) -DN64_OVERSCAN_Y=$(OVERSCAN_Y) $(EXTRA_CFLAGS)
 $(OBJ_DIR)/src/n64/render_n64.o: N64_CFLAGS += $(EXTRA_CFLAGS)
 $(OBJ_DIR)/src/n64/audio_n64.o: N64_CFLAGS += $(EXTRA_CFLAGS)
+$(OBJ_DIR)/src/n64/savefs_n64.o: N64_CFLAGS += $(EXTRA_CFLAGS)
 
 # Platform layer optimization (renderer/conversion/drawing): small code, hot every frame.
-PORT_OPT ?= -O3
-$(PLAT_OBJS): N64_CXXFLAGS += $(PORT_OPT)
-$(OBJ_DIR)/src/n64/render_n64.o: N64_CFLAGS += $(PORT_OPT)
+PORT_OPT ?= -O2
+override PORT_OPT += $(LTO)
+# -ftrivial-auto-var-init (from n64.mk) would fill the vertices of every tile before they are written
+$(PLAT_OBJS): N64_CXXFLAGS += $(PORT_OPT) -ftrivial-auto-var-init=uninitialized
+$(OBJ_DIR)/src/n64/render_n64.o: N64_CFLAGS += $(PORT_OPT) -ftrivial-auto-var-init=uninitialized
 
 $(OBJ_DIR)/%.o: %.c
 	@mkdir -p $(dir $@)
