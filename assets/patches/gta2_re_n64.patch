@@ -1624,10 +1624,10 @@ index d795ddf..9d2e1cd 100644
  }
  
 diff --git a/Source/Frontend.hpp b/Source/Frontend.hpp
-index e7545b9..38c2b6c 100644
+index e7545b9..628cd36 100644
 --- a/Source/Frontend.hpp
 +++ b/Source/Frontend.hpp
-@@ -126,8 +126,16 @@ struct MenuPage_0xBCA
+@@ -126,9 +126,21 @@ struct MenuPage_0xBCA
  
      u16 field_0_number_of_options;
      u16 field_2_number_of_elements;
@@ -1641,9 +1641,14 @@ index e7545b9..38c2b6c 100644
 +#else
      menu_element_0x6E field_518_elements_array[15];
 +#endif
++#ifdef N64
++    kind_beaver_6 field_B8A[11]; // one for each option: with 10, the cursor skipped "back"
++#else
      kind_beaver_6 field_B8A[10];
++#endif
      u16 field_BC6_current_option_idx;
      s16 field_BC8_default_option_idx;
+ };
 diff --git a/Source/Function.hpp b/Source/Function.hpp
 index b09cf6b..5772db5 100644
 --- a/Source/Function.hpp
@@ -2205,7 +2210,7 @@ index e8cef45..0c8b260 100644
  
      EXPORT void StaticShutdown_4CDCD0(); // static dtor
 diff --git a/Source/MapRenderer.cpp b/Source/MapRenderer.cpp
-index a73a45f..e601d54 100644
+index a73a45f..9700a1a 100644
 --- a/Source/MapRenderer.cpp
 +++ b/Source/MapRenderer.cpp
 @@ -114,7 +114,7 @@ static inline f32 Fix16ToF32_P3(const Fix16& v)
@@ -2582,7 +2587,7 @@ index a73a45f..e601d54 100644
      if (gBlockLeft_6F62F6) // line 103
      {
          if (gBlockRight_6F63C6 == 0 || (gBlockRight_6F63C6 & 0x1000) == 0 || (gBlockLeft_6F62F6 & 0x1000) != 0)
-@@ -3501,13 +3605,615 @@ void MapRenderer::ClearDrawnTileCount_4F6A10()
+@@ -3501,13 +3605,619 @@ void MapRenderer::ClearDrawnTileCount_4F6A10()
      field_2F00_drawn_tile_count = 0;
  }
  
@@ -2592,6 +2597,7 @@ index a73a45f..e601d54 100644
 +// All that is around the camera, with two blocks to spare on each side: made again only when the camera gets to the edge. Blocks that are not plain (slopes,
 +// diagonals, half blocks) go on being drawn one by one.
 +extern "C" int gta2_n64_map_ok(void); // render_n64.c
++extern "C" float gta2_n64_screen_x(void);
 +extern "C" void gta2_n64_map_build(void);
 +extern "C" int gta2_n64_map_tile(int tile, N64Tex* t, float step);
 +extern "C" void gta2_n64_map_forget(int tile);
@@ -2849,7 +2855,10 @@ index a73a45f..e601d54 100644
 +bool MapReady(s32 min_x, s32 min_y, s32 max_x, s32 max_y, f32 step)
 +{
 +    N64Map& m = sMap;
-+    if (!gta2_n64_map_ok() || bShow_hidden_faces_67D5CD || bSkip_lid_67D546 || bSkip_left_67D6BF || bSkip_right_67D4E4 || bSkip_top_67D574 || bSkip_bottom_67D4E7)
++    const Camera_0xBC* pCam = gViewCamera_676978;
++    // The highest layer (its top is 1 block below the camera at z = 0) is the widest on the screen: at most what the table of the RSP has (GM_STEP)
++    const f32 widest = pCam->field_60.x.ToFloat() * gta2_n64_screen_x() / (pCam->field_98_cam_pos2.field_8_z.ToFloat() + 1.0f);
++    if (widest > 380.0f || !gta2_n64_map_ok() || bShow_hidden_faces_67D5CD || bSkip_lid_67D546 || bSkip_left_67D6BF || bSkip_right_67D4E4 || bSkip_top_67D574 || bSkip_bottom_67D4E7)
 +    {
 +        return false;
 +    }
@@ -3198,7 +3207,7 @@ index a73a45f..e601d54 100644
      Nanobotz_8* pPos = &pThis->field_1C_draw_list[pThis->field_2EFC_curr_draw_layer_size];
      pPos->field_0_x = x;
      pPos->field_4_y = y;
-@@ -3525,6 +4231,10 @@ static inline void AddToDrawListByVal(MapRenderer* pThis, s32 x, s32 y)
+@@ -3525,6 +4235,10 @@ static inline void AddToDrawListByVal(MapRenderer* pThis, s32 x, s32 y)
  
  // https://decomp.me/scratch/VJVUz
  WIP_FUNC(0x4f6a20)
@@ -3209,7 +3218,7 @@ index a73a45f..e601d54 100644
  void MapRenderer::Draw_4F6A20()
  {
      WIP_IMPLEMENTED;
-@@ -3536,12 +4246,28 @@ void MapRenderer::Draw_4F6A20()
+@@ -3536,12 +4250,28 @@ void MapRenderer::Draw_4F6A20()
          MapRenderer::ambient_light_tick_4E9EA0();
      }
  
@@ -3238,7 +3247,7 @@ index a73a45f..e601d54 100644
          }
  
          // render blocks
-@@ -3611,17 +4337,128 @@ void MapRenderer::Draw_4F6A20()
+@@ -3611,17 +4341,128 @@ void MapRenderer::Draw_4F6A20()
              gInvDepthTop_6F656C = unknown_2;
              gScreenScaleTop_6F628C = unknown_2 * gViewCamera_676978->field_60.x;
  
@@ -3368,7 +3377,7 @@ index a73a45f..e601d54 100644
              // Now iter over all blocks at zLayer and set up their rendering order
              // Begin with the blocks at the center of the camera and go away
              // In the end render in reverse order: far blocks to the nearest ones
-@@ -3642,11 +4479,28 @@ void MapRenderer::Draw_4F6A20()
+@@ -3642,11 +4483,28 @@ void MapRenderer::Draw_4F6A20()
              Nanobotz_8* pIter = &field_1C_draw_list[field_2EFC_curr_draw_layer_size - 1];
              while (j >= 0)
              {

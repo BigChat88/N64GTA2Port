@@ -40,11 +40,12 @@ GM_LOAD:
     .word 0xF2000000, 0                     # its size
 GM_LOAD_END:
 
-    /* 63 texels of 64 over n pixels, in 1/1024: times 128, for n = 0..127 */
+    /* 63 texels of 64 over n pixels, in 1/1024: times 128, for n = 0..383: from the ground, the roof of the highest
+     * buildings is over 350 wide. MapReady (MapRenderer.cpp) does not let anything wider get here */
 GM_STEP:
     .half 0xFFFF, 0xFFFF
     .set n, 2
-    .rept 126
+    .rept 382
     .half (129022 / n)
     .set n, n + 1
     .endr

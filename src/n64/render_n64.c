@@ -1550,6 +1550,7 @@ void gta2_n64_map_fan(int tile, int count, const int32_t *x, const int32_t *y, c
         if (k >= 2) { PROF_COUNT(CNT_TRI); rspq_write(RDPQ_OVL_ID, RDPQ_CMD_TRIANGLE, 0xC000 | (RDPQ_CMD_TRI | 6) << 8); }
     }
 }
+float gta2_n64_screen_x(void) { return g_last_sx; }
 void gta2_n64_screen_scale(float *s) { s[0] = g_last_sx; s[1] = g_last_sy; s[2] = SCR_W; s[3] = SCR_H; }
 
 static int one_colour(const FCmd *cm, const FVert *verts)
@@ -1782,20 +1783,24 @@ void gta2_n64_level_change(void)
 static volatile uint32_t s_vblanks;
 #define FB_SEEN_N 4
 static struct { uint32_t origin; volatile uint32_t last; } s_fb_seen[FB_SEEN_N];
-/* Finished pictures on their way to the TV. Each one stays for two fields at least (LIMIT 30 FPS). The limit of libdragon only changes the picture on
+/* Finished pictures on their way to the TV. With LIMIT 30 FPS each one stays for two fields at least (PAL: one or two). The limit of libdragon only changes the picture on
  * every other field: one that was late by a moment waited for two more, and that was a hiccup. Here it only waits for the next field. */
 #define SHOW_Q 4
 static surface_t *s_show_q[SHOW_Q];
 static volatile uint32_t s_show_in, s_show_out;
-static uint32_t s_show_fields;
+static uint32_t s_show_credit;
 static void show_ready(void *fb) { s_show_q[s_show_in % SHOW_Q] = (surface_t *)fb; ++s_show_in; } /* the RDP has just finished it */
 static void show_next(void)
 {
     extern int gta2_n64_get_fps_limit(void); /* main_n64.c */
-    if (++s_show_fields < (gta2_n64_get_fps_limit() ? 2u : 1u) || s_show_out == s_show_in) return;
+    /* 30 of every 60 fields, or of every 50 on a PAL console: there, two fields for each picture were only 25 FPS */
+    const uint32_t hz = get_tv_type() == TV_PAL ? 50u : 60u, most = hz == 50u ? 70u : 60u;
+    s_show_credit += gta2_n64_get_fps_limit() ? 30u : hz;
+    if (s_show_credit > most) s_show_credit = most; /* a picture that is late does not make the next ones come sooner */
+    if (s_show_credit < hz || s_show_out == s_show_in) return;
     display_show(s_show_q[s_show_out % SHOW_Q]);
     ++s_show_out;
-    s_show_fields = 0;
+    s_show_credit -= hz;
 }
 static void vblank_tick(void)
 {
