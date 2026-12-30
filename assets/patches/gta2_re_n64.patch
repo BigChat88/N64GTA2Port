@@ -2205,7 +2205,7 @@ index e8cef45..0c8b260 100644
  
      EXPORT void StaticShutdown_4CDCD0(); // static dtor
 diff --git a/Source/MapRenderer.cpp b/Source/MapRenderer.cpp
-index a73a45f..814b7fa 100644
+index a73a45f..e601d54 100644
 --- a/Source/MapRenderer.cpp
 +++ b/Source/MapRenderer.cpp
 @@ -114,7 +114,7 @@ static inline f32 Fix16ToF32_P3(const Fix16& v)
@@ -2582,7 +2582,7 @@ index a73a45f..814b7fa 100644
      if (gBlockLeft_6F62F6) // line 103
      {
          if (gBlockRight_6F63C6 == 0 || (gBlockRight_6F63C6 & 0x1000) == 0 || (gBlockLeft_6F62F6 & 0x1000) != 0)
-@@ -3501,13 +3605,602 @@ void MapRenderer::ClearDrawnTileCount_4F6A10()
+@@ -3501,13 +3605,615 @@ void MapRenderer::ClearDrawnTileCount_4F6A10()
      field_2F00_drawn_tile_count = 0;
  }
  
@@ -2647,6 +2647,9 @@ index a73a45f..814b7fa 100644
 +    u8 special[7][kMapSpecials][2];
 +};
 +N64Map sMap;
++// Blocks to spare on each side. After a jump to another place it starts at 0 and grows by one per frame: all the textures of what is around, at once,
++// stopped the game for 0.14 s
++s32 sMapSpare = kMapSpare;
 +u32 sMapWords[4][kMapWords] __attribute__((aligned(16)));
 +u32 sMapTurn;
 +
@@ -2691,7 +2694,7 @@ index a73a45f..814b7fa 100644
 +    N64Map& m = sMap;
 +    m.level = nullptr;
 +    const s32 nx = max_x - min_x + 1, ny = max_y - min_y + 1;
-+    const s32 sx = (kMapLines - nx) / 2 < kMapSpare ? (kMapLines - nx) / 2 : kMapSpare, sy = (kMapLines - ny) / 2 < kMapSpare ? (kMapLines - ny) / 2 : kMapSpare;
++    const s32 sx = (kMapLines - nx) / 2 < sMapSpare ? (kMapLines - nx) / 2 : sMapSpare, sy = (kMapLines - ny) / 2 < sMapSpare ? (kMapLines - ny) / 2 : sMapSpare;
 +    if (sx < 0 || sy < 0)
 +    {
 +        return false;
@@ -2862,6 +2865,16 @@ index a73a45f..814b7fa 100644
 +        }
 +    }
 +    sNChanged = 0;
++    if (!m.level || max_x < m.x0 || max_y < m.y0 || min_x >= m.x0 + m.nx || min_y >= m.y0 + m.ny)
++    {
++        sMapSpare = 0;
++        good = false;
++    }
++    else if (sMapSpare < kMapSpare)
++    {
++        ++sMapSpare;
++        good = false;
++    }
 +    // Now and then in any case: a script can change the blocks themselves
 +    if (!good || m.level != gMap_0x370_6F6268->field_0_pDmap || ++m.age > 30 || min_x < m.x0 || min_y < m.y0 || max_x >= m.x0 + m.nx ||
 +        max_y >= m.y0 + m.ny || !gta2_n64_map_keep())
@@ -3185,7 +3198,7 @@ index a73a45f..814b7fa 100644
      Nanobotz_8* pPos = &pThis->field_1C_draw_list[pThis->field_2EFC_curr_draw_layer_size];
      pPos->field_0_x = x;
      pPos->field_4_y = y;
-@@ -3525,6 +4218,10 @@ static inline void AddToDrawListByVal(MapRenderer* pThis, s32 x, s32 y)
+@@ -3525,6 +4231,10 @@ static inline void AddToDrawListByVal(MapRenderer* pThis, s32 x, s32 y)
  
  // https://decomp.me/scratch/VJVUz
  WIP_FUNC(0x4f6a20)
@@ -3196,7 +3209,7 @@ index a73a45f..814b7fa 100644
  void MapRenderer::Draw_4F6A20()
  {
      WIP_IMPLEMENTED;
-@@ -3536,12 +4233,28 @@ void MapRenderer::Draw_4F6A20()
+@@ -3536,12 +4246,28 @@ void MapRenderer::Draw_4F6A20()
          MapRenderer::ambient_light_tick_4E9EA0();
      }
  
@@ -3225,7 +3238,7 @@ index a73a45f..814b7fa 100644
          }
  
          // render blocks
-@@ -3611,17 +4324,128 @@ void MapRenderer::Draw_4F6A20()
+@@ -3611,17 +4337,128 @@ void MapRenderer::Draw_4F6A20()
              gInvDepthTop_6F656C = unknown_2;
              gScreenScaleTop_6F628C = unknown_2 * gViewCamera_676978->field_60.x;
  
@@ -3355,7 +3368,7 @@ index a73a45f..814b7fa 100644
              // Now iter over all blocks at zLayer and set up their rendering order
              // Begin with the blocks at the center of the camera and go away
              // In the end render in reverse order: far blocks to the nearest ones
-@@ -3642,11 +4466,28 @@ void MapRenderer::Draw_4F6A20()
+@@ -3642,11 +4479,28 @@ void MapRenderer::Draw_4F6A20()
              Nanobotz_8* pIter = &field_1C_draw_list[field_2EFC_curr_draw_layer_size - 1];
              while (j >= 0)
              {
