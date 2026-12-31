@@ -317,6 +317,9 @@ static int append_record(const char *name, const uint8_t *cdata, uint32_t csize,
     const uint32_t need = ALIGN16(sizeof(record_t) + csize) + 16;
 
     if (g_end + need > g_flash_size) {
+        uint32_t live = 0;
+        for (int i = 0; i < g_nfiles; i++) live += ALIGN16(sizeof(record_t) + g_files[i].csize);
+        if (live + need > g_flash_size) return -1; /* it would not fit either: the chip is not written for nothing */
         if (compact() != 0) return -1;
         if (g_end + need > g_flash_size) return -1;
     }
