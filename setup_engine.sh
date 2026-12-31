@@ -30,9 +30,10 @@ echo "Applying assets/patches/gta2_re_n64.patch ..."
 patch -p1 -d "$DEST" --dry-run -s < assets/patches/gta2_re_n64.patch >/dev/null || { echo "ERROR: the patch does not apply to this commit."; exit 1; }
 patch -p1 -d "$DEST" -s < assets/patches/gta2_re_n64.patch
 
-# Copies of the 2 headers whose names differ in case (for case-sensitive file systems)
+# The 2 headers whose names differ in case (for case-sensitive file systems). They only include the real one: with copies, "#pragma once"
+# takes both for the same file only if their dates match to the second, so the build failed now and then with "redefinition of..."
 mkdir -p src/compat_ci
-cp "$DEST/Source/fix16.hpp"       src/compat_ci/Fix16.hpp
-cp "$DEST/Source/miss2_0x11C.hpp" src/compat_ci/miss2_0x11c.hpp
+printf '#pragma once\n#include "../gta2_re/Source/fix16.hpp"\n'       > src/compat_ci/Fix16.hpp
+printf '#pragma once\n#include "../gta2_re/Source/miss2_0x11C.hpp"\n' > src/compat_ci/miss2_0x11c.hpp
 
 echo "Engine ready. Next step: see README.md (Compile from source)."
