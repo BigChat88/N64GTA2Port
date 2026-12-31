@@ -4109,7 +4109,7 @@ index ff78f59..06746e9 100644
      s16 field_C1D72_mission_base_ptr_idx[31];
      u32 field_C1DB0_mission_script_data_len[31];
 diff --git a/Source/SpriteRenderer_1C.cpp b/Source/SpriteRenderer_1C.cpp
-index 7896539..c620782 100644
+index 7896539..d0627a1 100644
 --- a/Source/SpriteRenderer_1C.cpp
 +++ b/Source/SpriteRenderer_1C.cpp
 @@ -5,6 +5,9 @@
@@ -4140,6 +4140,61 @@ index 7896539..c620782 100644
  }
  
  // Converts a cycle count from get_rdtsc_5BEE90 for the profiler display (dword_705334 is the
+@@ -121,6 +128,40 @@ void SpriteTree_4::AddSprite_5C5CF0(Sprite* pSprite)
+         z_pos = kFpZero_705AC4;
+     }
+ 
++#ifdef N64
++    // The same as below
++    {
++        const s32 z = z_pos.mValue, num = pSprite->field_28_num;
++        SpriteTreeNode_C** pAt = &field_0_pRoot;
++        for (SpriteTreeNode_C* pIter = pRoot; pIter; pIter = *pAt)
++        {
++            if (z < pIter->n64_z || (z == pIter->n64_z && num < pIter->n64_num))
++            {
++                pAt = &pIter->field_4_pLeft;
++            }
++            else
++            {
++                if (z == pIter->n64_z && pIter->field_0_pSprite == pSprite)
++                {
++                    return;
++                }
++                pAt = &pIter->field_8_pRight;
++            }
++        }
++        SpriteTreeNode_C* pNew = gSpriteTreeNodePool_705BBC->Alloc_4C4B40();
++        if (!pNew)
++        {
++            return; // a thousand of them
++        }
++        pNew->field_0_pSprite = pSprite;
++        pNew->field_4_pLeft = NULL;
++        pNew->field_8_pRight = NULL;
++        pNew->n64_z = num > 9 ? pSprite->field_1C_zpos.mValue : 0;
++        pNew->n64_num = num;
++        *pAt = pNew;
++        return;
++    }
++#endif
+     SpriteTreeNode_C* pParent; // TODO: not initialized before 'for' loop
+     for (SpriteTreeNode_C* pIter = pRoot; pIter;)
+     {
+diff --git a/Source/SpriteRenderer_1C.hpp b/Source/SpriteRenderer_1C.hpp
+index 51f0e7b..723765b 100644
+--- a/Source/SpriteRenderer_1C.hpp
++++ b/Source/SpriteRenderer_1C.hpp
+@@ -11,6 +11,9 @@ class SpriteTreeNode_C
+     Sprite* field_0_pSprite;
+     SpriteTreeNode_C* field_4_pLeft;
+     SpriteTreeNode_C* field_8_pRight;
++#ifdef N64
++    s32 n64_z, n64_num; // what it is compared by, here and not in the sprite: with a street full of them each new one goes past some thirty others
++#endif
+ };
+ 
+ EXTERN_GLOBAL(class SpriteTreeStack_FA4*, gSpriteTreeStack_705BC0);
 diff --git a/Source/TextureCache_15D8.cpp b/Source/TextureCache_15D8.cpp
 index ad7461e..2d30815 100644
 --- a/Source/TextureCache_15D8.cpp
@@ -5426,10 +5481,148 @@ index 59682ae..bac989b 100644
      GetKeyboardLayoutNameA(pwszKLID);
  
 diff --git a/Source/map_0x370.cpp b/Source/map_0x370.cpp
-index 0eef09d..980caa6 100644
+index 0eef09d..2221195 100644
 --- a/Source/map_0x370.cpp
 +++ b/Source/map_0x370.cpp
-@@ -4724,7 +4724,8 @@ void Map_0x370::load_chunk_4E94B0(const char_type* pChunkType, size_t chunkLen)
+@@ -434,6 +434,10 @@ gmp_map_zone* Map_0x370::sub_4DF3E0(u8 xpos, u8 ypos, u8 zone_type)
+     return pBestZone;
+ }
+ 
++#ifdef N64
++// Zones do not change during a game, but those of the next city can be loaded in the same place in memory: what is kept of them is only good for one map
++static u32 sN64ZoneGen = 1;
++#endif
+ MATCH_FUNC(0x4DF4D0)
+ gmp_map_zone* Map_0x370::zone_by_pos_and_type_4DF4D0(u8 zone_x, u8 zone_y, u8 zone_type)
+ {
+@@ -444,14 +448,37 @@ gmp_map_zone* Map_0x370::zone_by_pos_and_type_4DF4D0(u8 zone_x, u8 zone_y, u8 zo
+         field_36B_zone_y = zone_y;
+         field_36C_bMatchPos = 1;
+ 
++#ifdef N64
++        // N64: the same block is asked for again and again (one entry per pair of position and type)
++        static struct { u32 key; gmp_map_zone* zone; u32 gen; u16 idx; } sMemo[64];
++        const u32 key = (static_cast<u32>(zone_type) << 16 | static_cast<u32>(zone_y) << 8 | zone_x) + 1;
++        auto& memo = sMemo[(zone_x ^ (zone_y * 5) ^ (zone_type * 11)) & 63];
++        if (memo.key == key && memo.gen == sN64ZoneGen)
++        {
++            field_364_cur_zone_idx = memo.idx;
++            return memo.zone;
++        }
++        memo.key = key;
++        memo.gen = sN64ZoneGen;
++        memo.zone = NULL;
++#endif
+         for (field_364_cur_zone_idx = 0; field_364_cur_zone_idx < field_32C_pZones->field_0_num_zones; field_364_cur_zone_idx++)
+         {
+             gmp_map_zone* pZone = get_zone_4DFB30(field_364_cur_zone_idx);
+             if (pZone->field_0_zone_type == field_368_zone_type && pZone->ContainsPoint_463020(field_36A_zone_x, field_36B_zone_y))
+             {
++#ifdef N64
++                memo.zone = pZone;
++                break;
++#else
+                 return pZone;
++#endif
+             }
+         }
++#ifdef N64
++        memo.idx = field_364_cur_zone_idx;
++        return memo.zone;
++#endif
+     }
+     return NULL;
+ }
+@@ -464,6 +491,21 @@ gmp_map_zone* Map_0x370::nav_zone_by_pos_4DF5C0(u8 zone_x, u8 zone_y)
+         field_36A_zone_x = zone_x;
+         field_36B_zone_y = zone_y;
+ 
++#ifdef N64
++        static u32 sLastKey = 0;
++        static u32 sLastGen = 0;
++        static u16 sLastIdx = 0;
++        static gmp_map_zone* sLastZone = NULL;
++        const u32 key = (static_cast<u32>(zone_y) << 8 | zone_x) + 1;
++        if (key == sLastKey && sLastGen == sN64ZoneGen)
++        {
++            field_364_cur_zone_idx = sLastIdx;
++            return sLastZone;
++        }
++        sLastKey = key;
++        sLastGen = sN64ZoneGen;
++        sLastZone = NULL;
++#endif
+         for (field_364_cur_zone_idx = 0; field_364_cur_zone_idx < field_32C_pZones->field_0_num_zones; field_364_cur_zone_idx++)
+         {
+             gmp_map_zone* pZone = get_zone_4DFB30(field_364_cur_zone_idx);
+@@ -472,9 +514,18 @@ gmp_map_zone* Map_0x370::nav_zone_by_pos_4DF5C0(u8 zone_x, u8 zone_y)
+                 || pZone->field_0_zone_type == Local_Navigation_15) &&
+                 pZone->ContainsPoint_463020(field_36A_zone_x, field_36B_zone_y))
+             {
++#ifdef N64
++                sLastZone = pZone;
++                break;
++#else
+                 return pZone;
++#endif
+             }
+         }
++#ifdef N64
++        sLastIdx = field_364_cur_zone_idx;
++        return sLastZone;
++#endif
+     }
+     return NULL;
+ }
+@@ -490,14 +541,37 @@ gmp_map_zone* Map_0x370::first_zone_by_pos_4DF6A0(u8 zone_x, u8 zone_y)
+         this->field_36B_zone_y = zone_y;
+         this->field_36C_bMatchPos = 1;
+ 
++#ifdef N64
++        // N64: asked by each pedestrian in every step, for the block it is on
++        static struct { u32 key; u32 gen; gmp_map_zone* zone; u16 idx; } sMemo[32];
++        const u32 key = (static_cast<u32>(zone_y) << 8 | zone_x) + 1;
++        auto& memo = sMemo[(zone_x ^ (zone_y * 7)) & 31];
++        if (memo.key == key && memo.gen == sN64ZoneGen)
++        {
++            field_364_cur_zone_idx = memo.idx;
++            return memo.zone;
++        }
++        memo.key = key;
++        memo.gen = sN64ZoneGen;
++        memo.zone = NULL;
++#endif
+         for (field_364_cur_zone_idx = 0; field_364_cur_zone_idx < field_32C_pZones->field_0_num_zones; field_364_cur_zone_idx++)
+         {
+             pZone = Map_0x370::get_zone_4DFB30(this->field_364_cur_zone_idx);
+             if (pZone->ContainsPoint_463020(this->field_36A_zone_x, this->field_36B_zone_y))
+             {
++#ifdef N64
++                memo.zone = pZone;
++                break;
++#else
+                 return pZone;
++#endif
+             }
+         }
++#ifdef N64
++        memo.idx = field_364_cur_zone_idx;
++        return memo.zone;
++#endif
+     }
+     return NULL;
+ }
+@@ -4617,6 +4691,9 @@ void Map_0x370::load_zone_4E9250(size_t a2)
+ {
+     gmp_map_zone* v3 = (gmp_map_zone*)Memory::malloc_4FE4D0(a2);
+     field_328_pZoneData = v3;
++#ifdef N64
++    ++sN64ZoneGen;
++#endif
+     File::Global_Read_4A71C0(v3, a2);
+     build_zone_list_4E90E0(a2);
+ }
+@@ -4724,7 +4801,8 @@ void Map_0x370::load_chunk_4E94B0(const char_type* pChunkType, size_t chunkLen)
      }
      else
      {
@@ -5439,6 +5632,26 @@ index 0eef09d..980caa6 100644
      }
  }
  
+@@ -4767,6 +4845,9 @@ MATCH_FUNC(0x4E9660)
+ Map_0x370::Map_0x370()
+ {
+     field_328_pZoneData = 0;
++#ifdef N64
++    ++sN64ZoneGen;
++#endif
+     field_32C_pZones = 0;
+     field_338_pMapObjects = 0;
+     field_344_map_object_count = 0;
+@@ -4818,6 +4899,9 @@ Map_0x370::~Map_0x370()
+         crt::free(field_328_pZoneData);
+     }
+     field_328_pZoneData = 0;
++#ifdef N64
++    ++sN64ZoneGen;
++#endif
+ 
+     if (field_32C_pZones)
+     {
 diff --git a/Source/memory.cpp b/Source/memory.cpp
 index 77547b6..c3b2f63 100644
 --- a/Source/memory.cpp
@@ -5712,10 +5925,37 @@ index 0000000..ad97c38
 +    Init_InputRecorder();
 +}
 diff --git a/Source/sound_obj.cpp b/Source/sound_obj.cpp
-index a8f76da..5f9a38b 100644
+index a8f76da..ce1398f 100644
 --- a/Source/sound_obj.cpp
 +++ b/Source/sound_obj.cpp
-@@ -5208,6 +5208,10 @@ void sound_obj::ProcessObject_Type12_41E850(Sound_Params_8* a2)
+@@ -364,6 +364,26 @@ void sound_obj::ProcessType1_Sprite_412740(s32 idx)
+     entity.field_0_pObj = this->field_147C_audio_entities[idx].field_4_pObj->field_C_pAny.pSprite;
+     if (entity.field_0_pObj)
+     {
++#ifdef N64
++        // N64: about 200 emitters per step, most of them too far to be heard: the rest of the work is skipped for cars and pedestrians. None of their handlers
++        // reaches further than this (train 15 blocks, siren and horn 20, people 18). The engine of a train is not skipped: its station announcement is heard at the
++        // station, not at the train. Nor are objects: far ones wind the clock of the phones, and some play what the one before them had prepared.
++        {
++            Sprite* pSpr = entity.field_0_pObj;
++            const Car_BC* pCar = pSpr->AsCar_40FEB0();
++            const s32 reach = 26 << 14;
++            const s32 dx = pSpr->field_14_xy.x.mValue - field_1468_v1.mValue, dy = pSpr->field_14_xy.y.mValue - field_146C_v2.mValue;
++            if ((dx > reach || dx < -reach || dy > reach || dy < -reach) &&
++                (pCar ? pCar->field_84_car_info_idx != car_model_enum::TRAINCAB : (pSpr->AsCharB4_40FEA0() != NULL && pSpr->field_8_char_b4_ptr->field_B0_scream_timer < 0)))
++            {
++                if (field_147C_audio_entities[idx].field_8_pAlloc)
++                {
++                    field_147C_audio_entities[idx].field_8_pAlloc->field_0_x = kFpZero_66F3F0; // its speed in the step before, for the brakes of trucks
++                }
++                return;
++            }
++        }
++#endif
+ 
+         entity.field_0_pObj->GetXYZ_4117B0(&field_30_sQueueSample.field_8_obj.field_0_x,
+                                            &field_30_sQueueSample.field_8_obj.field_4_y,
+@@ -5208,6 +5228,10 @@ void sound_obj::ProcessObject_Type12_41E850(Sound_Params_8* a2)
  
  DEFINE_GLOBAL(u16, word_6758A8, 0x6758A8);
  
@@ -5726,7 +5966,7 @@ index a8f76da..5f9a38b 100644
  MATCH_FUNC(0x41F520)
  void sound_obj::ProcessOtherObjects_41F520(Sound_Params_8* a2)
  {
-@@ -5239,10 +5243,33 @@ void sound_obj::ProcessOtherObjects_41F520(Sound_Params_8* a2)
+@@ -5239,10 +5263,33 @@ void sound_obj::ProcessOtherObjects_41F520(Sound_Params_8* a2)
          case objects::red_phone_177:
          case objects::yellow_phone_179:
          case objects::green_phone_181:
@@ -5760,7 +6000,7 @@ index a8f76da..5f9a38b 100644
              rate_displacement = ((u32)a2 * 8) % 760;
              samp_idx = 30;
              volume = 85;
-@@ -5731,7 +5758,7 @@ void sound_obj::HandlePedVoiceEvent_423080(Sound_Params_8* a2)
+@@ -5731,7 +5778,7 @@ void sound_obj::HandlePedVoiceEvent_423080(Sound_Params_8* a2)
      Char_B4* pB4 = a2->field_0_pObj->field_8_char_b4_ptr;
      Ped* pPed = pB4->field_7C_pPed;
      s32 voice = pPed->TakeVoiceEvent_41B0B0();
@@ -5770,7 +6010,7 @@ index a8f76da..5f9a38b 100644
  
      if (!pPed->is_player_41B0A0())
 diff --git a/Source/sprite.cpp b/Source/sprite.cpp
-index 968482a..9214ed9 100644
+index 968482a..55309cc 100644
 --- a/Source/sprite.cpp
 +++ b/Source/sprite.cpp
 @@ -27,9 +27,13 @@
@@ -5919,7 +6159,41 @@ index 968482a..9214ed9 100644
      if (Sprite::has_shadows_59EAE0())
      {
          Vert pShadowVerts[4]; // length 4? strange
-@@ -2669,7 +2739,7 @@ Sprite_8::Sprite_8()
+@@ -2452,6 +2522,25 @@ void Sprite_4C::UpdateRotatedBoundingBox_5A3550(Fix16 xpos, Fix16 ypos, Fix16 zp
+     }
+     else
+     {
++#ifdef N64
++        // The four corners are the same two sides with both signs: 4 multiplications instead of 16, rounded exactly like the original
++        {
++            const s32 n64_cos = Ang16::cosine_40F520(rotation).mValue, n64_sin = Ang16::sine_40F500(rotation).mValue;
++            const __int64 wc = (__int64)width_over_2.mValue * n64_cos, ws = (__int64)width_over_2.mValue * n64_sin;
++            const __int64 hc = (__int64)height_over_2.mValue * n64_cos, hs = (__int64)height_over_2.mValue * n64_sin;
++            const s32 pwc = (s32)(wc >> 14), nwc = (s32)((-wc) >> 14), pws = (s32)(ws >> 14), nws = (s32)((-ws) >> 14);
++            const s32 phc = (s32)(hc >> 14), nhc = (s32)((-hc) >> 14), phs = (s32)(hs >> 14), nhs = (s32)((-hs) >> 14);
++            const s32 px = point.x.mValue, py = point.y.mValue;
++            field_C_renderingRect[0].x.mValue = px + nwc + nhs;
++            field_C_renderingRect[0].y.mValue = py + pws + nhc;
++            field_C_renderingRect[1].x.mValue = px + pwc + nhs;
++            field_C_renderingRect[1].y.mValue = py + nws + nhc;
++            field_C_renderingRect[2].x.mValue = px + pwc + phs;
++            field_C_renderingRect[2].y.mValue = py + nws + phc;
++            field_C_renderingRect[3].x.mValue = px + nwc + phs;
++            field_C_renderingRect[3].y.mValue = py + pws + phc;
++        }
++#else
+         corner0.SetXY_432860(-width_over_2, -height_over_2);
+         corner1.SetXY_432860(width_over_2, -height_over_2);
+         corner2.SetXY_432860(width_over_2, height_over_2);
+@@ -2493,6 +2582,7 @@ void Sprite_4C::UpdateRotatedBoundingBox_5A3550(Fix16 xpos, Fix16 ypos, Fix16 zp
+         field_C_renderingRect[1] = point + corner1;
+         field_C_renderingRect[2] = point + corner2;
+         field_C_renderingRect[3] = point + corner3;
++#endif
+ 
+         // Declared, then assigned through the getters (9.6f calls them): initialised, VC6 interleaves the copies
+         Fix16 left, right, top, bottom;
+@@ -2669,7 +2759,7 @@ Sprite_8::Sprite_8()
  }
  
  MATCH_FUNC(0x5A5AA0)
@@ -5928,7 +6202,7 @@ index 968482a..9214ed9 100644
  {
      outX = (Ang16::cosine_40F520(angle) * (xpos1 - xpos2)) + (Ang16::sine_40F500(angle) * (ypos1 - ypos2));
      outY = (Ang16::sine_40F500(angle) * (xpos2 - xpos1)) + (Ang16::cosine_40F520(angle) * (ypos1 - ypos2));
-@@ -2764,6 +2834,16 @@ bool Sprite_18::PoolUpdate_5A6910(Sprite* a2)
+@@ -2764,6 +2854,16 @@ bool Sprite_18::PoolUpdate_5A6910(Sprite* a2)
          {
              Char_B4* cB4 = field_0->AsCharB4_40FEA0();
              bRet = 0;
