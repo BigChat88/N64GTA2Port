@@ -7,6 +7,7 @@
 #include <string.h>
 #include <map>
 #include <memory>
+#include <new>
 #include <string>
 #include <vector>
 #include "savefs_n64.h"
@@ -19,6 +20,8 @@ struct RamFile
     size_t savedSize = 0; // size of the version in the FlashRAM, while not loaded
     bool loaded = true;
     bool dirty = false;
+    bool stored = false; // there is a version in the FlashRAM
+    bool broken = false; // a part could not be written (no RAM): the rest is ignored, and then the previous version comes back (Discard)
     int openCount = 0;
 };
 std::map<std::string, std::shared_ptr<RamFile>> gFiles; // shared: a file removed while open stays valid until closed
@@ -33,12 +36,61 @@ constexpr int kFramesBeforeRetry = 1800; // the save failed (no room or no RAM):
 
 void Unload(RamFile& f)
 {
-    if (gFlash && !f.dirty && f.openCount == 0)
+    if (gFlash && !f.dirty && !f.broken && f.openCount == 0)
     {
         f.savedSize = f.data.size();
         std::vector<unsigned char>().swap(f.data);
         f.loaded = false;
     }
+}
+
+// A container stops the game when there is no RAM for it: it is asked for first, in the same way (crt_stubs.cpp: it gives NULL).
+bool HasRoom(size_t bytes)
+{
+    void* volatile probe = ::operator new(bytes); // volatile: otherwise the compiler removes the test
+    if (!probe)
+    {
+        return false;
+    }
+    ::operator delete(probe);
+    return true;
+}
+
+bool Resize(std::vector<unsigned char>& v, size_t size)
+{
+    if (size > v.capacity())
+    {
+        size_t cap = v.capacity() + v.capacity() / 2; // written in small pieces: not a copy for each one
+        if (cap < size || !HasRoom(cap))
+        {
+            cap = size;
+            if (!HasRoom(cap))
+            {
+                return false;
+            }
+        }
+        v.reserve(cap);
+    }
+    v.resize(size);
+    return true;
+}
+
+// The engine writes a saved game in several fopen/fwrite/fclose, and stops the game if one of them fails. So with no RAM for a part, they
+// all seem to work, but nothing more is kept: half a file must not take the place of the good one.
+void Break(RamFile& f)
+{
+    f.broken = true;
+    f.dirty = false;
+    std::vector<unsigned char>().swap(f.data);
+}
+
+// The end of that: back to the version in the FlashRAM. False if there is none, and so no file.
+bool Discard(RamFile& f)
+{
+    ++gFailed;
+    f.broken = false;
+    f.loaded = !f.stored;
+    return f.stored;
 }
 
 struct Cookie
@@ -65,13 +117,21 @@ int CReadImpl(void* c, char* buf, size_t n)
 int CWriteImpl(void* c, const char* buf, size_t n)
 {
     Cookie* k = static_cast<Cookie*>(c);
+    if (k->file->broken)
+    {
+        return static_cast<int>(n);
+    }
     if (k->append)
     {
         k->pos = k->file->data.size();
     }
     if (k->pos + n > k->file->data.size())
     {
-        k->file->data.resize(k->pos + n);
+        if (!Resize(k->file->data, k->pos + n))
+        {
+            Break(*k->file);
+            return static_cast<int>(n);
+        }
     }
     if (n)
     {
@@ -102,7 +162,7 @@ int CClose(void* c)
     --f.openCount;
     if (k->canWrite)
     {
-        f.dirty = true;
+        f.dirty = !f.broken;
         gQuietFrames = 0;
     }
     Unload(f);
@@ -140,7 +200,10 @@ bool Load(const std::string& key, RamFile& f)
     {
         return true;
     }
-    f.data.resize(f.savedSize);
+    if (!Resize(f.data, f.savedSize))
+    {
+        return false;
+    }
     if (gta2_savefs_load(key.c_str(), f.data.data(), static_cast<uint32_t>(f.savedSize)) != 0)
     {
         std::vector<unsigned char>().swap(f.data);
@@ -156,9 +219,19 @@ extern "C" FILE* gta2_ramfs_open(const std::string& key, const char* mode)
     const bool plus = strchr(mode, '+') != nullptr;
     const char m = mode[0];
     auto it = gFiles.find(key);
+    if (m == 'r' && it != gFiles.end() && it->second->broken && it->second->openCount == 0 && !Discard(*it->second))
+    {
+        gFiles.erase(it);
+        it = gFiles.end();
+    }
     if (m == 'r' && it == gFiles.end())
     {
         errno = ENOENT;
+        return nullptr;
+    }
+    if (!HasRoom(512)) // for the small things below
+    {
+        errno = ENOMEM;
         return nullptr;
     }
     std::shared_ptr<RamFile>& f = gFiles[key];
@@ -170,11 +243,16 @@ extern "C" FILE* gta2_ramfs_open(const std::string& key, const char* mode)
     {
         f->data.clear();
         f->loaded = true;
+        f->broken = false;
     }
-    else if (!Load(key, *f))
+    else if (!f->broken && !Load(key, *f))
     {
-        errno = EIO;
-        return nullptr;
+        if (m == 'r' || HasRoom(f->savedSize))
+        {
+            errno = EIO;
+            return nullptr;
+        }
+        Break(*f); // no RAM to add to it
     }
     Cookie* k = new Cookie{f, 0, m == 'r' || plus, m != 'r' || plus, m == 'a'};
     ++f->openCount;
@@ -201,6 +279,7 @@ extern "C" void gta2_ramfs_mount(void)
     {
         auto f = std::make_shared<RamFile>();
         f->loaded = false;
+        f->stored = true;
         f->savedSize = gta2_savefs_size(i);
         gFiles[gta2_savefs_name(i)] = f;
     }
@@ -225,9 +304,16 @@ extern "C" void gta2_ramfs_status(int* flash, int* files, int* dirty, int* store
 
 static void SaveChanged(void)
 {
-    for (auto& e : gFiles)
+    for (auto it = gFiles.begin(); it != gFiles.end();)
     {
+        auto& e = *it;
         RamFile& f = *e.second;
+        if (f.broken && f.openCount == 0 && !Discard(f))
+        {
+            it = gFiles.erase(it);
+            continue;
+        }
+        ++it;
         if (!f.dirty || f.openCount != 0)
         {
             continue;
@@ -237,12 +323,13 @@ static void SaveChanged(void)
         {
             ++gFailed;
             gRetryFrames = kFramesBeforeRetry;
-            return;
+            continue; // this one stays in RAM for later; the others may fit
         }
         ++gStored;
         gLastSize = static_cast<uint32_t>(f.data.size());
         gLastPacked = gta2_savefs_used() > usedBefore ? gta2_savefs_used() - usedBefore : 0;
         f.dirty = false;
+        f.stored = true;
         Unload(f);
     }
 }
@@ -270,7 +357,7 @@ extern "C" void gta2_ramfs_tick(void)
 // Saves now: writing the FlashRAM stops the game, so it is done behind the loading screen and not on the menu page that comes next.
 extern "C" void gta2_ramfs_save_now(void)
 {
-    if (gFlash && gRetryFrames == 0)
+    if (gFlash)
     {
         SaveChanged();
     }

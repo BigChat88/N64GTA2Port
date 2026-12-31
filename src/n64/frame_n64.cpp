@@ -66,10 +66,10 @@ bool ensureRoom(std::vector<T>& v, size_t extra)
     {
         return true;
     }
-    size_t cap = v.capacity() + v.capacity() / 2;
-    if (cap < 64u * 1024u / sizeof(T))
+    size_t cap = v.capacity() + v.capacity() / 4;
+    if (cap < 16u * 1024u / sizeof(T)) // the map and the sprites do not go through here
     {
-        cap = 64u * 1024u / sizeof(T);
+        cap = 16u * 1024u / sizeof(T);
     }
     if (cap < need)
     {
@@ -484,6 +484,12 @@ void gta2_frame_set_text(int on)
     }
 }
 
+// The world can be drawn straight away only while nothing waits in the list: otherwise the order would change
+int gta2_frame_world_flags(void)
+{
+    return (gHudCmdFlag == 0u || gHudCmdFlag == 2u) && gCmds.empty() ? (gHudCmdFlag == 2u ? 1 : 0) : -1;
+}
+
 void gta2_frame_set_tile(int on)
 {
     gHudCmdFlag = on ? 2u : 0u;
@@ -564,6 +570,19 @@ void Gta2Port_CacheEnd(int slot)
 uint32_t gta2_port_present_count()
 {
     return gPresents;
+}
+
+// Between a menu and a game nothing on the screen is kept: back to the memory of the start, in the same place
+void gta2_frame_reserve(void);
+void gta2_frame_release(void)
+{
+    for (HudCacheSlot& s : gHudCache)
+    {
+        s = HudCacheSlot();
+    }
+    std::vector<FrameVertex>().swap(gVerts);
+    std::vector<FrameCommand>().swap(gCmds);
+    gta2_frame_reserve();
 }
 
 void gta2_frame_reserve(void)

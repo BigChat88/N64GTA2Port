@@ -56,14 +56,14 @@ static uint32_t g_flash_size;
 
 /* only needed while a file is being saved: the RAM is the limit of this port */
 typedef struct {
-    int32_t last[1 << LZ_HASH_BITS];
+    int16_t last[1 << LZ_HASH_BITS];
     int16_t prev[CHUNK_SIZE];
     uint8_t chunk[CHUNK_SIZE + CHUNK_SIZE / 64 + 16];
 } lz_work_t;
 
 static uint32_t lz_compress(const uint8_t *in, uint32_t len, uint8_t *out, lz_work_t *w)
 {
-    int32_t *last = w->last;
+    int16_t *last = w->last;
     int16_t *prev = w->prev;
     uint32_t i = 0, o = 0, lit_start = 0;
 
@@ -144,14 +144,13 @@ static uint8_t *pack_file(const uint8_t *data, uint32_t len, uint32_t *out_len)
     lz_work_t *w = malloc(sizeof(*w));
     uint32_t o = 0;
 
-    if (!out || !w) {
-        free(out);
+    if (!out) {
         free(w);
         return NULL;
     }
     for (uint32_t pos = 0; pos < len;) {
         const uint32_t n = len - pos < CHUNK_SIZE ? len - pos : CHUNK_SIZE;
-        const uint32_t c = lz_compress(data + pos, n, w->chunk, w);
+        const uint32_t c = w ? lz_compress(data + pos, n, w->chunk, w) : n; /* no memory to compress: stored as it is */
         const int packed = c < n;
         const uint32_t stored = packed ? c : n;
         out[o++] = stored >> 8; out[o++] = stored & 0xFF;
@@ -211,6 +210,15 @@ static void flash_copy(void *dst, uint32_t offset, uint32_t len)
         memcpy(d, piece + odd, n);
         d += n; offset += n; len -= n;
     }
+}
+
+/* flashram_write() needs a buffer of one sector (16 KB) from the heap, and stops the game if there is none: better not saved now, and tried again later */
+static int flash_write(const void *src, uint32_t offset, uint32_t len)
+{
+    void *volatile room = malloc(16384 + 64); /* volatile: otherwise the compiler removes the test */
+    if (!room) return -1;
+    free(room);
+    return flashram_write(src, offset, len);
 }
 
 static uint32_t flash_crc32(uint32_t offset, uint32_t len)
@@ -283,8 +291,9 @@ static int compact(void)
     uint8_t *buf = malloc(total);
     if (!buf) return -1;
 
-    uint32_t o = 0;
+    uint32_t o = 0, old[MAX_FILES];
     for (int i = 0; i < g_nfiles; i++) {
+        old[i] = g_files[i].offset;
         const uint32_t size = sizeof(record_t) + g_files[i].csize;
         memset(buf + o, 0, ALIGN16(size));
         flash_copy(buf + o, g_files[i].offset, size);
@@ -292,9 +301,12 @@ static int compact(void)
         o += ALIGN16(size);
     }
     memset(buf + o, 0, 16);
-    const int r = flashram_write(buf, 0, o + 16);
+    const int r = flash_write(buf, 0, o + 16);
     free(buf);
-    if (r < 0) return -1;
+    if (r < 0) { /* nothing was written: they are still where they were */
+        for (int i = 0; i < g_nfiles; i++) g_files[i].offset = old[i];
+        return -1;
+    }
     g_end = o;
     return 0;
 }
@@ -305,6 +317,9 @@ static int append_record(const char *name, const uint8_t *cdata, uint32_t csize,
     const uint32_t need = ALIGN16(sizeof(record_t) + csize) + 16;
 
     if (g_end + need > g_flash_size) {
+        uint32_t live = 0;
+        for (int i = 0; i < g_nfiles; i++) live += ALIGN16(sizeof(record_t) + g_files[i].csize);
+        if (live + need > g_flash_size) return -1; /* it would not fit either: the chip is not written for nothing */
         if (compact() != 0) return -1;
         if (g_end + need > g_flash_size) return -1;
     }
@@ -323,7 +338,7 @@ static int append_record(const char *name, const uint8_t *cdata, uint32_t csize,
 
     const uint32_t offset = g_end;
     const record_t copy = *r;
-    const int w = flashram_write(buf, offset, need);
+    const int w = flash_write(buf, offset, need);
     free(buf);
     if (w < 0) return -1;
     add_version(&copy, offset);

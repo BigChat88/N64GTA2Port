@@ -17,6 +17,7 @@
 #include <vector>
 #ifdef N64
 #include "render/n64tex.h"
+#include "n64_faces.h"
 extern "C" void gta2_n64_tex_forget(const N64Tex* t);
 extern "C" uint32_t gta2_n64_tex_capture(N64Tex* t, float a_scr, float a_tex, int additive);
 #ifndef N64_HUD_SCALE
@@ -42,6 +43,13 @@ static int gTileDraw;
 extern "C" void gta2_frame_set_tile(int on); // frame_n64.cpp
 extern "C" void gta2_gbh_set_hud_scale(int on) { gHudScaleOn = on; }
 extern "C" int gta2_n64_tex_token_empty(uint32_t token);
+extern "C" int gta2_n64_world; // render_n64.c: the world is drawn straight away, see gta2_n64_world_quad
+extern "C" void gta2_n64_world_begin(void);
+extern "C" void gta2_n64_world_quad(uint32_t token, uint32_t blend, int tile, const void* v, int count, float inv_w, float inv_h);
+extern "C" void gta2_n64_world_tile(N64Tex* tex, uint32_t blend, const void* v, const float* uv, uint32_t grey);
+extern "C" void gta2_n64_world_sprite(N64Tex* tex, uint32_t blend, const void* p, int own_colour, uint32_t grey); // render_n64.c
+extern "C" uint32_t gta2_n64_pal_epoch; // render_n64.c
+extern "C" int gta2_frame_world_flags(void); // frame_n64.cpp: 0 = sprite, 1 = map tile, -1 = HUD or text
 #include <libdragon.h>
 #include <malloc.h>
 #include <stdio.h>
@@ -51,6 +59,7 @@ extern "C" void gta2_frame_blit(int img, int l, int t, int r, int b, int x, int 
 #include "gbh_graphics.hpp"
 #include "platform/port_api.h"
 #include "render/frame.h"
+extern "C" int gta2_n64_lights_ambient(void);
 
 namespace
 {
@@ -120,6 +129,9 @@ u32 gImageCount = 0;
 // every row is 256 bytes apart (the game indexes them as data[row * 256]).
 constexpr int kPagePitch = 256;
 
+STexture gSpareTexture;
+N64Tex gSpareInfo;
+
 void UploadPaletted(STexture* t)
 {
 #ifdef N64
@@ -131,7 +143,7 @@ void UploadPaletted(STexture* t)
             info = static_cast<N64Tex*>(calloc(1, sizeof(N64Tex)));
             if (!info)
             {
-                return;
+                info = &gSpareInfo;
             }
             info->slot = -1;
             t->field_1C_ptr = info;
@@ -151,6 +163,11 @@ void UploadPaletted(STexture* t)
 STexture* NewTexture(s32 w, s32 h, BYTE* data)
 {
     auto* t = static_cast<STexture*>(calloc(1, sizeof(STexture)));
+    if (!t) // out of memory: better the wrong picture on a car than the end of the game. Shared, and never freed (gbh_FreeTexture)
+    {
+        t = &gSpareTexture;
+        t->field_1C_ptr = &gSpareInfo;
+    }
     static u16 sNextId = 0;
     t->field_0_id = sNextId++;
     t->field_E_width = static_cast<u16>(w);
@@ -180,6 +197,9 @@ extern "C" void gta2_n64_set_lights(int v)
     gN64Lights = v > 0 ? 2 : 0;
 }
 
+#ifndef N64_LIGHT_GAIN
+#define N64_LIGHT_GAIN 0.6f /* strength of coloured lights (1.0 = PC). The N64 picture is smaller/more saturated: below 1 avoids blown-out red/neon */
+#endif
 struct Light
 {
     u32 flags;
@@ -266,9 +286,241 @@ struct LCacheEnt
     uint16_t epoch;
     LightSum s;
 };
-constexpr int kLCacheN = 1024;
+constexpr int kLCacheN = 256;
 LCacheEnt gLCache[kLCacheN];
 uint16_t gLEpoch = 1; // bumped on each ResetLights (once per frame)
+
+// ---- the light at the corners of the blocks ----
+// The lights hardly change from one frame to the next, so what they add up to at each corner is kept and only the difference is worked out: a light
+// that appears, moves or flickers is taken off and put on again. The RSP reads this table for the map (rsp_gta2map.S), and the sprites are lit from it too.
+// 32 x 32 corners around the camera for each level, wrapping around.
+constexpr int kLightMax = 256;
+constexpr float kLightUnit = 255.0f * 8.0f; // of sLAcc; the table has 1/16 of it: half of 0..255, up to twice the full light
+// This memory is also the list of blocks of the older way of drawing the map (MapRenderer.cpp), which has no use for the table: never both in one frame.
+extern "C" u8 gta2_n64_map_memory[0x1F800] __attribute__((aligned(16)));
+u8 gta2_n64_map_memory[0x1F800];
+#define sLAcc (reinterpret_cast<int16_t(*)[32][32][4]>(gta2_n64_map_memory))
+#define sLTab (reinterpret_cast<u32(*)[32][32]>(gta2_n64_map_memory + 0x10000))
+u32 sLRow[8][32];   // corners with some light, one bit each
+u32 sLDirty[8][32]; // to be written again
+struct LSig { float x, y, z; u32 flags, colour; };
+LSig sLOld[kLightMax], sLNew[kLightMax];
+int sLOldN, sLNewN, sLX0 = -1000, sLY0 = -1000;
+bool gLTable; // the table is the one in use
+
+// only the corners from (cx0, cy0) to (cx1, cy1)
+void LightPut(const LSig& l, int sign, int cx0, int cy0, int cx1, int cy1)
+{
+    const float k = 1.0f / 255.0f, radius = ((l.flags >> 8) & 0xFF) * k * 8.0f;
+    const float power = (l.flags & 0xFF) * k * k * N64_LIGHT_GAIN * kLightUnit;
+    if (radius <= 0.0f || power <= 0.0f)
+    {
+        return;
+    }
+    const float inv = 1.0f / (radius * radius);
+    const float pr = ((l.colour >> 16) & 0xFF) * power, pg = ((l.colour >> 8) & 0xFF) * power, pb = (l.colour & 0xFF) * power;
+    int x0 = static_cast<int>(l.x - radius + 1.0f), x1 = static_cast<int>(l.x + radius), y0 = static_cast<int>(l.y - radius + 1.0f), y1 = static_cast<int>(l.y + radius);
+    int z0 = l.z > radius ? static_cast<int>(l.z - radius + 1.0f) : 0, z1 = static_cast<int>(l.z + radius);
+    x0 = x0 < cx0 ? cx0 : x0, x1 = x1 > cx1 ? cx1 : x1, y0 = y0 < cy0 ? cy0 : y0, y1 = y1 > cy1 ? cy1 : y1, z1 = z1 > 7 ? 7 : z1;
+    if (x0 > x1 || y0 > y1)
+    {
+        return;
+    }
+    for (int z = z0; z <= z1; ++z)
+    {
+        const float dz = static_cast<float>(z) - l.z, tz = 1.0f - dz * dz * inv;
+        for (int y = y0; y <= y1; ++y)
+        {
+            const float dy = static_cast<float>(y) - l.y, ty = tz - dy * dy * inv;
+            if (ty <= 0.0f)
+            {
+                continue;
+            }
+            u32 dirty = 0;
+            int16_t(*row)[4] = sLAcc[z][y & 31];
+            float dx = static_cast<float>(x0) - l.x;
+            for (int x = x0; x <= x1; ++x, dx += 1.0f)
+            {
+                const float t = ty - dx * dx * inv;
+                if (t > 0.0f)
+                {
+                    const float s = t * t;
+                    int16_t* c = row[x & 31];
+                    const int r = static_cast<int>(pr * s), g = static_cast<int>(pg * s), b = static_cast<int>(pb * s);
+                    if ((r | g | b) < 16)
+                    {
+                        continue; // less than one step of the table
+                    }
+                    c[0] = static_cast<int16_t>(c[0] + (sign > 0 ? r : -r));
+                    c[1] = static_cast<int16_t>(c[1] + (sign > 0 ? g : -g));
+                    c[2] = static_cast<int16_t>(c[2] + (sign > 0 ? b : -b));
+                    dirty |= 1u << (x & 31);
+                }
+            }
+            sLDirty[z][y & 31] |= dirty;
+        }
+    }
+}
+void LightsUpdate(int x0, int y0)
+{
+    const int mx = x0 - sLX0, my = y0 - sLY0; // how far the table goes
+    if (mx > 24 || mx < -24 || my > 24 || my < -24)
+    {
+        memset(gta2_n64_map_memory, 0, 0x18000);
+        data_cache_hit_writeback(sLTab, 0x8000);
+        memset(sLRow, 0, sizeof(sLRow));
+        memset(sLDirty, 0, sizeof(sLDirty));
+        sLX0 = x0, sLY0 = y0;
+        sLOldN = 0;
+    }
+    // what it had before and still has now
+    const int kx0 = x0 > sLX0 ? x0 : sLX0, kx1 = (x0 < sLX0 ? x0 : sLX0) + 31, ky0 = y0 > sLY0 ? y0 : sLY0, ky1 = (y0 < sLY0 ? y0 : sLY0) + 31;
+    // The ones that were already there are found by what they are
+    static int16_t head[64], next[kLightMax];
+    memset(head, 0xFF, sizeof(head));
+    auto hash = [](const LSig& l) {
+        const u32* w = reinterpret_cast<const u32*>(&l);
+        const u32 h = w[0] ^ w[1] * 5u ^ w[3];
+        return (h ^ h >> 10 ^ h >> 17) & 63u;
+    };
+    for (int k = 0; k < sLOldN; ++k)
+    {
+        const u32 h = hash(sLOld[k]);
+        next[k] = head[h], head[h] = static_cast<int16_t>(k);
+    }
+    static u8 sLKept[kLightMax];
+    memset(sLKept, 0, sizeof(sLKept));
+    static int16_t fresh[kLightMax];
+    int nfresh = 0;
+    for (int k = 0; k < sLNewN; ++k)
+    {
+        int16_t* at = &head[hash(sLNew[k])];
+        while (*at >= 0 && memcmp(&sLOld[*at], &sLNew[k], sizeof(LSig)) != 0)
+        {
+            at = &next[*at];
+        }
+        if (*at >= 0)
+        {
+            sLKept[*at] = 1;
+            *at = next[*at];
+        }
+        else
+        {
+            fresh[nfresh++] = static_cast<int16_t>(k);
+        }
+    }
+    for (int h = 0; h < 64; ++h)
+    {
+        for (int k = head[h]; k >= 0; k = next[k])
+        {
+            LightPut(sLOld[k], -1, kx0, ky0, kx1, ky1);
+        }
+    }
+    if (x0 != sLX0 || y0 != sLY0)
+    {
+        // The new columns and rows take the place of the ones left behind
+        const int nx0 = x0 < sLX0 ? x0 : kx1 + 1, nx1 = x0 < sLX0 ? kx0 - 1 : x0 + 31, ny0 = y0 < sLY0 ? y0 : ky1 + 1, ny1 = y0 < sLY0 ? ky0 - 1 : y0 + 31;
+        u32 columns = 0;
+        for (int x = nx0; x <= nx1; ++x)
+        {
+            columns |= 1u << (x & 31);
+        }
+        for (int z = 0; z < 8; ++z)
+        {
+            for (int y = y0; y <= y0 + 31; ++y)
+            {
+                const bool whole = y >= ny0 && y <= ny1;
+                int16_t(*row)[4] = sLAcc[z][y & 31];
+                u32 gone = whole ? 0xFFFFFFFFu : columns;
+                // sLRow has the first column at the top bit
+                u32 had = 0;
+                for (u32 bits = gone, x = 0; bits; bits >>= 1, ++x)
+                {
+                    if ((bits & 1) && (sLRow[z][y & 31] & (0x80000000u >> x)))
+                    {
+                        had |= 1u << x;
+                    }
+                }
+                for (u32 bits = had, x = 0; bits; bits >>= 1, ++x)
+                {
+                    if (bits & 1)
+                    {
+                        row[x][0] = row[x][1] = row[x][2] = 0;
+                    }
+                }
+                sLDirty[z][y & 31] |= had;
+            }
+        }
+        for (int k = 0; k < sLOldN; ++k)
+        {
+            if (sLKept[k])
+            {
+                LightPut(sLOld[k], 1, nx0, y0, nx1, y0 + 31);
+                LightPut(sLOld[k], 1, kx0, ny0, kx1, ny1);
+            }
+        }
+        sLX0 = x0, sLY0 = y0;
+    }
+    for (int k = 0; k < nfresh; ++k)
+    {
+        LightPut(sLNew[fresh[k]], 1, x0, y0, x0 + 31, y0 + 31);
+    }
+    memcpy(sLOld, sLNew, sizeof(LSig) * sLNewN);
+    sLOldN = sLNewN;
+    for (int z = 0; z < 8; ++z)
+    {
+        for (int y = 0; y < 32; ++y)
+        {
+            u32 bits = sLDirty[z][y];
+            if (!bits)
+            {
+                continue;
+            }
+            sLDirty[z][y] = 0;
+            u32 some = sLRow[z][y];
+            u32* line = sLTab[z][y];
+            for (int x = 0; bits; bits >>= 1, ++x)
+            {
+                if (!(bits & 1))
+                {
+                    continue;
+                }
+                const int16_t* c = sLAcc[z][y][x];
+                const int r = c[0] >> 4, g = c[1] >> 4, b = c[2] >> 4;
+                const u32 w = static_cast<u32>(r > 255 ? 255 : r) << 24 | static_cast<u32>(g > 255 ? 255 : g) << 16 | static_cast<u32>(b > 255 ? 255 : b) << 8;
+                line[x] = w;
+                some = (some & ~(0x80000000u >> x)) | (c[0] | c[1] | c[2] ? 0x80000000u >> x : 0);
+            }
+            sLRow[z][y] = some;
+            data_cache_hit_writeback(line, 128);
+        }
+    }
+}
+// Light at any point, between the nearest corners. 1.0 = full
+inline LightSum TableSum(const Vert& w)
+{
+    LightSum o = {0, 0, 0};
+    const int x = static_cast<int>(w.x), y = static_cast<int>(w.y);
+    int z = static_cast<int>(w.z + 0.5f);
+    z = z < 0 ? 0 : z > 7 ? 7 : z;
+    if (x < sLX0 || y < sLY0 || x > sLX0 + 30 || y > sLY0 + 30)
+    {
+        return o;
+    }
+    const float fx = w.x - x, fy = w.y - y;
+    const u32 *r0 = sLTab[z][y & 31], *r1 = sLTab[z][(y + 1) & 31];
+    const u32 c[4] = {r0[x & 31], r0[(x + 1) & 31], r1[x & 31], r1[(x + 1) & 31]};
+    if ((c[0] | c[1] | c[2] | c[3]) == 0)
+    {
+        return o;
+    }
+    const float k = 2.0f / 255.0f, a = (1.0f - fx) * (1.0f - fy) * k, b = fx * (1.0f - fy) * k, d = (1.0f - fx) * fy * k, e = fx * fy * k;
+    o.r = (c[0] >> 24) * a + (c[1] >> 24) * b + (c[2] >> 24) * d + (c[3] >> 24) * e;
+    o.g = ((c[0] >> 16) & 0xFF) * a + ((c[1] >> 16) & 0xFF) * b + ((c[2] >> 16) & 0xFF) * d + ((c[3] >> 16) & 0xFF) * e;
+    o.b = ((c[0] >> 8) & 0xFF) * a + ((c[1] >> 8) & 0xFF) * b + ((c[2] >> 8) & 0xFF) * d + ((c[3] >> 8) & 0xFF) * e;
+    return o;
+}
+
 inline const LightSum& CachedSum(const Vert& w, const Light* const* ls, u32 nls)
 {
     const int qx = static_cast<int>(w.x * 32.0f + 0.5f), qy = static_cast<int>(w.y * 32.0f + 0.5f), qz = static_cast<int>(w.z * 32.0f + 0.5f);
@@ -372,9 +624,20 @@ void Draw(u32 flags, STexture* tex, Vert* v, int count, u32 baseColour)
 #if N64_DEBUG_OVERLAY
     const u32 prof_lights_t0 = gta2_prof_now();
 #endif
-    if (gN64Lights && (flags & kLighting) && gAmbient != 255.0f)
+    // Pictures placed on the screen itself (the floating scores) have depth 0.0001 and no world position: no light on them.
+    if (gN64Lights && (flags & kLighting) && gAmbient != 255.0f && v[0].z > 0.00011f)
     {
         // The game appends the world-space positions after the screen vertices.
+        if (gLTable)
+        {
+            const float m = static_cast<u8>(baseColour) * (1.0f / 255.0f);
+            for (int i = 0; i < count; ++i)
+            {
+                v[i].diff = LitApply(TableSum(v[i + 4]), m, v[i].diff);
+            }
+        }
+        else
+        {
         // Box of the quad's world points; only the lights of the cells under the box get in, and among those only the ones whose radius reaches the box.
         static const Light* near_ls[48]; // static: no compiler fill on each draw
         u32 nnear = 0;
@@ -456,6 +719,7 @@ void Draw(u32 flags, STexture* tex, Vert* v, int count, u32 baseColour)
             }
             }
         }
+        }
     }
 #if N64_DEBUG_OVERLAY
     gta2_prof_add(18, prof_lights_t0); // PROF_LIGHTS
@@ -481,6 +745,17 @@ void Draw(u32 flags, STexture* tex, Vert* v, int count, u32 baseColour)
 #else
     const u32 texId = static_cast<u32>(reinterpret_cast<intptr_t>(tex->field_1C_ptr));
 #endif
+#ifdef N64
+    if (gta2_n64_world)
+    {
+        const int kind = gTileDraw ? 1 : gta2_frame_world_flags();
+        if (kind >= 0)
+        {
+            gta2_n64_world_quad(texId, blend, kind, v, count, 1.0f / tw, 1.0f / th);
+            return;
+        }
+    }
+#endif
     static const int kFan[2][3] = {{0, 1, 2}, {0, 2, 3}};
     for (int t = 0; t < count - 2; ++t)
     {
@@ -495,10 +770,46 @@ void Draw(u32 flags, STexture* tex, Vert* v, int count, u32 baseColour)
     }
 }
 
+#ifdef N64
+// 1 when the map tiles have the same shade in their four corners (all the time, except at dusk with the coloured lights)
+extern "C" int gta2_n64_flat_light(void)
+{
+    return !(gN64Lights && gAmbient != 255.0f) && gta2_frame_world_flags() >= 0;
+}
+#endif
 // Tiles: default UVs cover the 64x64 tile; flags rotate (0x20/0x40/0x60) and
 // flip (0x08 vertical, 0x10 horizontal) the mapping.
+void Capture(u32 flags, STexture* t, const Vert* v, int count, u32 colour, const float* uv);
+extern bool sCapOn;
 void DrawTile(u32 flags, STexture* tex, Vert* p, u32 colour)
 {
+#ifdef N64
+    if (sCapOn || gta2_n64_world && tex && p[0].z > 0.0f && !(flags & (kUseVertexDiffuse | kFitToTexture)) &&
+        !(gN64Lights && (flags & kLighting) && gAmbient != 255.0f) && gta2_frame_world_flags() >= 0)
+    {
+        // What the rotations and flips below come to, for each combination of the four flags (0x08, 0x10, 0x20, 0x40)
+        static const u8 kOrder[16][4] = {{0, 1, 2, 3}, {1, 0, 3, 2}, {3, 2, 1, 0}, {2, 3, 0, 1}, {3, 0, 1, 2}, {0, 3, 2, 1}, {2, 1, 0, 3}, {1, 2, 3, 0},
+                                         {2, 3, 0, 1}, {3, 2, 1, 0}, {1, 0, 3, 2}, {0, 1, 2, 3}, {1, 2, 3, 0}, {2, 1, 0, 3}, {0, 3, 2, 1}, {3, 0, 1, 2}};
+        static const float kWhole[8] = {0.5f, 0.5f, 63.4999f, 0.5f, 63.4999f, 63.4999f, 0.5f, 63.4999f};
+        const u8* order = kOrder[(flags >> 3) & 15];
+        float uv[8];
+        for (int i = 0; i < 4; ++i)
+        {
+            const int k = order[i];
+            p[i].w = p[i].z;
+            uv[i * 2] = (flags & kTileUVGiven) ? p[k].u : kWhole[k * 2];
+            uv[i * 2 + 1] = (flags & kTileUVGiven) ? p[k].v : kWhole[k * 2 + 1];
+        }
+        if (sCapOn)
+        {
+            Capture(flags, tex, p, 4, colour, uv);
+            return;
+        }
+        const u32 blend = (flags & kAdditive) ? kBlendAdditive : (flags & kAlphaBlend) ? kBlendAlpha : kBlendOpaque;
+        gta2_n64_world_tile(reinterpret_cast<N64Tex*>(tex->field_1C_ptr), blend, p, uv, colour & 0xFF);
+        return;
+    }
+#endif
     u32 drawFlags = flags;
     if (!(flags & kTileUVGiven))
     {
@@ -544,6 +855,52 @@ void DrawTile(u32 flags, STexture* tex, Vert* p, u32 colour)
         assign({3, 2, 1, 0});
     }
     Draw(drawFlags, tex, p, 4, colour);
+}
+
+// ---- the blocks that are not plain: slopes, diagonals, parts of a block ----
+// The engine works out each of their faces from scratch, in every frame. Here it does so once for each kind of block, seen from nine places around it, and
+// the faces are kept (n64_faces.h); drawing them is then only putting their corners on the screen. See N64_Special in MapRenderer.cpp.
+N64Face sCap[64];
+int sCapN, sCapBad;
+bool sCapOn;
+float sCapO[3];
+void Capture(u32 flags, STexture* t, const Vert* v, int count, u32 colour, const float* uv)
+{
+    if (sCapN == static_cast<int>(sizeof(sCap) / sizeof(sCap[0])) || (flags & (kAdditive | kUseVertexDiffuse | kFitToTexture)))
+    {
+        sCapBad = 1;
+        return;
+    }
+    float area = 0.0f;
+    for (int i = 0; i < count; ++i)
+    {
+        const Vert &a = v[i], &b = v[(i + 1) % count];
+        area += a.x * b.y - b.x * a.y;
+    }
+    if (area < 0.5f && area > -0.5f)
+    {
+        return; // seen from its edge
+    }
+    N64Face& f = sCap[sCapN++];
+    memset(&f, 0, sizeof(f));
+    f.texture = t;
+    f.count = static_cast<u8>(count);
+    f.colour = static_cast<u8>(colour);
+    f.turn = area > 0.0f;
+    f.wide = count == 4 && !(flags & (kAdditive | kAlphaBlend));
+    f.whole = count == 4;
+    for (int i = 0; i < count; ++i)
+    {
+        const float x = (v[i + 4].x - sCapO[0]) * 64.0f + 0.5f, y = (v[i + 4].y - sCapO[1]) * 64.0f + 0.5f, z = (v[i + 4].z - sCapO[2]) * 64.0f + 0.5f;
+        if (x < 0.0f || x > 65.0f || y < 0.0f || y > 65.0f || z < 0.0f || z > 65.0f)
+        {
+            sCapBad = 1;
+            return;
+        }
+        f.at[i][0] = static_cast<u8>(x), f.at[i][1] = static_cast<u8>(y), f.at[i][2] = static_cast<u8>(z);
+        const float s = uv[i * 2] * 4.0f, r = uv[i * 2 + 1] * 4.0f;
+        f.uv[i][0] = static_cast<u8>(s < 0.0f ? 0.0f : s > 255.0f ? 255.0f : s), f.uv[i][1] = static_cast<u8>(r < 0.0f ? 0.0f : r > 255.0f ? 255.0f : r);
+    }
 }
 
 u32 gGlobals[64];
@@ -625,8 +982,169 @@ void CC gbh_SetAmbient(float a)
     }
 #endif
 }
+void gta2_n64_capture_begin(float x, float y, float z)
+{
+    sCapOn = true;
+    sCapN = sCapBad = 0;
+    sCapO[0] = x, sCapO[1] = y, sCapO[2] = z;
+}
+// how many, or -1 if there is something in it that cannot be kept
+int gta2_n64_capture_end(const N64Face** faces)
+{
+    sCapOn = false;
+    *faces = sCap;
+    return sCapBad ? -1 : sCapN;
+}
+extern void gta2_n64_screen_scale(float* s); // render_n64.c
+extern void gta2_n64_map_fan(int tile, int count, const int32_t* x, const int32_t* y, const u32* rgba, const u8 (*uv)[2], const u32 (*w)[2]);
+static struct { float k, inv_top; u32 seen[3]; float inv[65]; u32 w[65][2]; float s[4], cx, cy; int z, ambient; } sFl;
+// before the ones of a layer: height of the camera above it, scale of the projection, centre of the screen
+void gta2_n64_faces_layer(int z, float height, float k, float cx, float cy)
+{
+    gta2_n64_screen_scale(sFl.s);
+    sFl.s[0] *= 4.0f, sFl.s[1] *= 4.0f, sFl.s[2] *= 4.0f, sFl.s[3] *= 4.0f;
+    sFl.z = z, sFl.k = k, sFl.cx = cx - 0.5f, sFl.cy = cy - 0.5f;
+    sFl.ambient = gta2_n64_lights_ambient();
+    sFl.inv_top = height - 1.0f;
+    for (int i = 0; i <= 64; i += 8) // the others when they are needed
+    {
+        const float d = height - static_cast<float>(i) * (1.0f / 64.0f);
+        sFl.inv[i] = 1.0f / d;
+        sFl.w[i][0] = static_cast<u32>(65536.0f * d * (1.0f / sFl.inv_top));
+        sFl.w[i][1] = static_cast<u32>(65536.0f * sFl.inv_top * sFl.inv[i]);
+    }
+    sFl.seen[0] = sFl.seen[1] = sFl.seen[2] = 0;
+}
+// (wx, wy): the block in the world; (rx, ry): from the camera
+void gta2_n64_faces_draw(const N64Face* f, int n, int wx, int wy, float rx, float ry)
+{
+    bool lit = false;
+    if (sFl.ambient >= 0)
+    {
+        const int x = wx & 31, y = wy & 31;
+        const u32 m = 0x80000000u >> x | 0x80000000u >> ((x + 1) & 31);
+        lit = ((sLRow[sFl.z][y] | sLRow[sFl.z][(y + 1) & 31] | sLRow[sFl.z + 1][y] | sLRow[sFl.z + 1][(y + 1) & 31]) & m) != 0 && wx >= sLX0 && wy >= sLY0 &&
+            wx <= sLX0 + 30 && wy <= sLY0 + 30;
+    }
+    for (; n--; ++f)
+    {
+        int32_t X[4], Y[4];
+        const int count = f->count;
+        for (int i = 0; i < count; ++i)
+        {
+            const int z = f->at[i][2];
+            if ((z & 7) && !(sFl.seen[z >> 5] & (1u << (z & 31))))
+            {
+                sFl.seen[z >> 5] |= 1u << (z & 31);
+                const float d = sFl.inv_top + 1.0f - static_cast<float>(z) * (1.0f / 64.0f);
+                sFl.inv[z] = 1.0f / d;
+                sFl.w[z][0] = static_cast<u32>(65536.0f * d * (1.0f / sFl.inv_top));
+                sFl.w[z][1] = static_cast<u32>(65536.0f * sFl.inv_top * sFl.inv[z]);
+            }
+            const float s = sFl.k * sFl.inv[z];
+            float x = (rx + static_cast<float>(f->at[i][0]) * (1.0f / 64.0f)) * s + sFl.cx, y = (ry + static_cast<float>(f->at[i][1]) * (1.0f / 64.0f)) * s + sFl.cy;
+            if (!(x > -2000.0f && x < 2600.0f && y > -2000.0f && y < 2600.0f))
+            {
+                goto next;
+            }
+            X[i] = static_cast<int32_t>(x * sFl.s[0] + 32768.0f) - 32768;
+            Y[i] = static_cast<int32_t>(y * sFl.s[1] + 32768.0f) - 32768;
+        }
+        {
+            int32_t area = 0, x0 = X[0], x1 = X[0], y0 = Y[0], y1 = Y[0];
+            for (int i = 0; i < count; ++i)
+            {
+                const int j = i + 1 == count ? 0 : i + 1;
+                area += X[i] * Y[j] - X[j] * Y[i];
+                x0 = X[i] < x0 ? X[i] : x0, x1 = X[i] > x1 ? X[i] : x1, y0 = Y[i] < y0 ? Y[i] : y0, y1 = Y[i] > y1 ? Y[i] : y1;
+            }
+            if (area == 0 || (area > 0) != (f->turn != 0) || x1 <= 0 || y1 <= 0 || x0 >= static_cast<int32_t>(sFl.s[2]) || y0 >= static_cast<int32_t>(sFl.s[3]))
+            {
+                continue;
+            }
+            if (f->whole)
+            {
+                // to whole pixels, and over a little of its neighbours, as the other tiles
+                const int32_t mx = (x0 + x1) >> 1, my = (y0 + y1) >> 1, ox = f->wide ? static_cast<int32_t>(sFl.s[0]) : 0, oy = f->wide ? static_cast<int32_t>(sFl.s[1]) : 0;
+                for (int i = 0; i < 4; ++i)
+                {
+                    X[i] = (X[i] + (X[i] > mx ? ox : -ox) + 2) & ~3;
+                    Y[i] = (Y[i] + (Y[i] > my ? oy : -oy) + 2) & ~3;
+                }
+            }
+            u32 rgba[4], w[4][2];
+            const u32 flat = static_cast<u32>(sFl.ambient >= 0 ? sFl.ambient : f->colour) * 0x01010100u | 0xFFu;
+            const u32 grey = f->colour * 0x010101u;
+            const float m = static_cast<float>(f->colour) * (1.0f / 255.0f);
+            for (int i = 0; i < count; ++i)
+            {
+                rgba[i] = flat;
+                if (lit)
+                {
+                    Vert c;
+                    c.x = static_cast<float>(wx) + static_cast<float>(f->at[i][0]) * (1.0f / 64.0f);
+                    c.y = static_cast<float>(wy) + static_cast<float>(f->at[i][1]) * (1.0f / 64.0f);
+                    c.z = static_cast<float>(sFl.z) + static_cast<float>(f->at[i][2]) * (1.0f / 64.0f);
+                    rgba[i] = LitApply(TableSum(c), m, grey) << 8 | 0xFFu;
+                }
+                w[i][0] = sFl.w[f->at[i][2]][0], w[i][1] = sFl.w[f->at[i][2]][1];
+            }
+            gta2_n64_map_fan(f->tile, count, X, Y, rgba, f->uv, w);
+        }
+    next:;
+    }
+}
+int gta2_n64_lights_table(void)
+{
+    return gLTable;
+}
+int gta2_n64_lights_begin(int lists)
+{
+    gLTable = lists != 0;
+    if (!lists)
+    {
+        sLX0 = -1000; // its memory is used for something else
+    }
+    sLNewN = 0;
+    return 0;
+}
+void gta2_n64_lights_end(int x0, int y0)
+{
+    if (gLTable)
+    {
+        LightsUpdate(x0, y0);
+    }
+}
+// light everywhere, 0..255, or -1 when each block has its own shade and nothing else
+int gta2_n64_lights_ambient(void)
+{
+    return gN64Lights && gAmbient != 255.0f ? static_cast<int>(gAmbient > 255.0f ? 255.0f : gAmbient) : -1;
+}
+// Which blocks of a layer have some light, one bit each from the left (0x80000000): on their sides, on their tops. 1 if any top has
+int gta2_n64_lights_layer(int z, int x0, int y0, int ny, u32* near_side, u32* near_lid, u32** table)
+{
+    *table = sLTab[z][0];
+    const int turn = x0 & 31;
+    auto cells = [turn](const u32* rows, int y) {
+        u32 m = rows[y & 31] | rows[(y + 1) & 31];
+        m = turn ? m << turn | m >> (32 - turn) : m;
+        return m | m << 1;
+    };
+    u32 any = 0;
+    for (int k = 0; k < 32; ++k)
+    {
+        near_lid[k] = k < ny ? cells(sLRow[z + 1], y0 + k) : 0;
+        near_side[k] = k < ny ? near_lid[k] | cells(sLRow[z], y0 + k) : 0;
+        any |= near_lid[k];
+    }
+    return any != 0;
+}
 void CC gbh_ResetLights()
 {
+    if (gLTable)
+    {
+        return;
+    }
     gLightCount = 0;
     gActiveCount = 0;
     gBinUsed = 0;
@@ -635,6 +1153,14 @@ void CC gbh_ResetLights()
 }
 s32 CC gbh_AddLight(SLight* l)
 {
+    if (gLTable)
+    {
+        if ((l->field_0 & 0x30000) == 0x10000 && (l->field_0 & 0xFF) && sLNewN < kLightMax)
+        {
+            sLNew[sLNewN++] = {l->field_4_x, l->field_8_y, l->field_C_z, static_cast<u32>(l->field_0), static_cast<u32>(l->field_10_colour)};
+        }
+        return 0;
+    }
     if (gLightCount >= 256)
     {
         return -1;
@@ -651,9 +1177,6 @@ s32 CC gbh_AddLight(SLight* l)
     d.radiusSq = d.radius * d.radius;
     d.invRadius = d.radius > 0 ? 1.0f / d.radius : 0;
     d.invRadiusSq = d.radiusSq > 0 ? 1.0f / d.radiusSq : 0;
-#ifndef N64_LIGHT_GAIN
-#define N64_LIGHT_GAIN 0.6f /* strength of coloured lights (1.0 = PC). The N64 picture is smaller/more saturated: below 1 avoids blown-out red/neon */
-#endif
     d.pr = d.r * d.brightness * N64_LIGHT_GAIN, d.pg = d.g * d.brightness * N64_LIGHT_GAIN, d.pb = d.b * d.brightness * N64_LIGHT_GAIN;
     if ((d.flags & 0x30000) == 0x10000)
     {
@@ -665,6 +1188,9 @@ s32 CC gbh_AddLight(SLight* l)
 
 void CC gbh_BeginScene()
 {
+#ifdef N64
+    gta2_n64_world_begin();
+#endif
 }
 void CC gbh_EndScene()
 {
@@ -715,6 +1241,7 @@ extern "C" void gta2_n64_palettes_reserve(int n)
         // the old palettes already point at the old stub: we copy the pointers too, so the old stub stays alive (not freed)
     }
     gPalettes = np;
+    ++gta2_n64_pal_epoch;
     gStub = ns;
     kMaxPalettes = n;
 }
@@ -735,7 +1262,7 @@ u32 CC gbh_RegisterPalette(s32 id, DWORD* data)
     // ("PI writing in progress"). The renderer already treats index 0 as transparent.
     if (reinterpret_cast<uintptr_t>(data) < 0xB0000000u)
 #endif
-    for (int i = 0; i < 256; ++i, p += 64)
+    for (int i = 0; i < 256; ++i, ++p)
     {
         if (i == 0)
         {
@@ -747,6 +1274,9 @@ u32 CC gbh_RegisterPalette(s32 id, DWORD* data)
         }
     }
     Palette& pal = gPalettes[id];
+#ifdef N64
+    ++gta2_n64_pal_epoch;
+#endif
 #ifdef N64
     // No renderer: does not convert or allocate 1 KB per palette; all point to a shared block.
     {
@@ -775,6 +1305,9 @@ void CC gbh_FreePalette(s32 id)
 {
     if (id >= 0 && id < kMaxPalettes && gPalettes[id].data565)
     {
+#ifdef N64
+        ++gta2_n64_pal_epoch;
+#endif
 #ifndef N64
         free(gPalettes[id].data565 - 2);
 #endif
@@ -835,7 +1368,14 @@ void CC gbh_FreeTexture(STexture* t)
 {
 #ifdef N64
     gta2_n64_tex_forget(reinterpret_cast<const N64Tex*>(t->field_1C_ptr));
-    free(t->field_1C_ptr); // N64Tex descriptor
+    if (t->field_1C_ptr != static_cast<void*>(&gSpareInfo))
+    {
+        free(t->field_1C_ptr); // N64Tex descriptor
+    }
+    if (t == &gSpareTexture)
+    {
+        return;
+    }
 #endif
     free(t);
 }
@@ -1054,10 +1594,55 @@ s32 CC gbh_BlitImage(s32 index, s32 left, s32 top, s32 right, s32 bottom, s32 x,
 
 void CC gbh_DrawQuad(s32 flags, STexture* t, Vert* v, s32 colour)
 {
+    if (sCapOn)
+    {
+        sCapBad = 1;
+        return;
+    }
+#ifdef N64
+    if (gta2_n64_world && t && !gTileDraw && !gHudScaleOn && !(flags & kFitToTexture) && v[0].z > 0.0f && v[0].z == v[1].z && v[0].z == v[2].z && v[0].z == v[3].z &&
+        (gLTable || !(gN64Lights && (flags & kLighting) && gAmbient != 255.0f)) && gta2_frame_world_flags() == 0)
+    {
+        if (gN64Lights && (flags & kLighting) && gAmbient != 255.0f && v[0].z > 0.00011f)
+        {
+            const float m = static_cast<u8>(colour) * (1.0f / 255.0f);
+            const u32 grey = 0xFF000000u | (static_cast<u32>(colour) & 0xFF) * 0x010101u;
+            const float dx = v[4].x - v[6].x, dy = v[4].y - v[6].y;
+            if (dx * dx + dy * dy < 0.7f)
+            {
+                // small: the same light all over
+                Vert c = v[4];
+                c.x = (v[4].x + v[6].x) * 0.5f, c.y = (v[4].y + v[6].y) * 0.5f;
+                const LightSum s = TableSum(c);
+                for (int i = 0; i < 4; ++i)
+                {
+                    v[i].diff = LitApply(s, m, (flags & kUseVertexDiffuse) ? v[i].diff : grey);
+                }
+            }
+            else
+            {
+                for (int i = 0; i < 4; ++i)
+                {
+                    v[i].diff = LitApply(TableSum(v[i + 4]), m, (flags & kUseVertexDiffuse) ? v[i].diff : grey);
+                }
+            }
+            flags |= kUseVertexDiffuse;
+        }
+        gta2_n64_world_sprite(reinterpret_cast<N64Tex*>(t->field_1C_ptr), (flags & kAdditive) ? kBlendAdditive : (flags & kAlphaBlend) ? kBlendAlpha : kBlendOpaque, v,
+                              (flags & kUseVertexDiffuse) != 0, (static_cast<u32>(colour) & 0xFF) * 0x010101u);
+        return;
+    }
+#endif
     Draw(static_cast<u32>(flags), t, v, 4, static_cast<u32>(colour));
 }
 void CC gbh_DrawTriangle(s32 flags, STexture* t, Vert* v, u8 colour)
 {
+    if (sCapOn)
+    {
+        const float uv[6] = {v[0].u, v[0].v, v[1].u, v[1].v, v[2].u, v[2].v};
+        Capture(static_cast<u32>(flags), t, v, 3, colour, uv);
+        return;
+    }
     Draw(static_cast<u32>(flags), t, v, 3, colour);
 }
 s32 CC gbh_DrawTilePart(u32 flags, STexture* t, Vert* v, s32 colour)

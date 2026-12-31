@@ -4,7 +4,7 @@
 #include <stdint.h>
 /* converted-texture cache slots (4 KB each); texture tokens = TEX_TOKEN_BASE + slot. Measured peak: ~135 in use. */
 #ifndef N64_CACHE_N
-#define N64_CACHE_N 192
+#define N64_CACHE_N 352
 #endif
 #ifdef __cplusplus
 extern "C" {
@@ -18,6 +18,7 @@ typedef struct N64Tex
     int16_t slot;         // position in the converted-texture cache (-1 = none)
     int16_t palid;        // physical palette id (-1 = none): the renderer resolves the pointer at draw time
     uint8_t key1;         // 1 = palette index 1 is transparent (gang icon: the flat paint would cover the car)
+    uint32_t pal_epoch;     /* gta2_n64_pal_epoch when the palette pointer was last checked */
 } N64Tex;
 #ifdef __cplusplus
 }

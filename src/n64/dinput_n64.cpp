@@ -5,7 +5,6 @@
 // (GetDeviceData) the game uses.
 #include <windows.h>
 #include <dinput.h>
-#include <deque>
 
 #include "platform/port_api.h"
 
@@ -35,20 +34,37 @@ BYTE gKeys[256];
 // Keys pressed since the last state read: a tap shorter than one game frame
 // still reads as down once (the game polls key state once per frame).
 BYTE gLatched[256];
-std::deque<DIDEVICEOBJECTDATA> gKeyEvents;
+// Of a fixed size, so that it never asks for memory during a game; when full, the oldest one is lost
+struct EventQueue
+{
+    DIDEVICEOBJECTDATA e[32];
+    DWORD count = 0;
+    DWORD size() const { return count; }
+    void clear() { count = 0; }
+    void drop(DWORD n)
+    {
+        count -= n;
+        memmove(e, e + n, count * sizeof(e[0]));
+    }
+    void push_back(const DIDEVICEOBJECTDATA& v)
+    {
+        if (count == 32)
+        {
+            drop(1);
+        }
+        e[count++] = v;
+    }
+};
+EventQueue gKeyEvents;
 LONG gMouseDX = 0, gMouseDY = 0, gMouseDZ = 0;
 BYTE gMouseButtons[4];
-std::deque<DIDEVICEOBJECTDATA> gMouseEvents;
+EventQueue gMouseEvents;
 DWORD gSequence = 0;
 
-void Push(std::deque<DIDEVICEOBJECTDATA>& q, DWORD ofs, DWORD data)
+void Push(EventQueue& q, DWORD ofs, DWORD data)
 {
     DIDEVICEOBJECTDATA e = {ofs, data, static_cast<DWORD>(gta2_port_now_ms()), ++gSequence};
     q.push_back(e);
-    while (q.size() > 256)
-    {
-        q.pop_front();
-    }
 }
 
 enum class Kind
@@ -139,19 +155,19 @@ class WebDevice final : public IDirectInputDevice2A
         {
             return DIERR_NOTACQUIRED;
         }
-        std::deque<DIDEVICEOBJECTDATA>& q = mKind == Kind::Keyboard ? gKeyEvents : gMouseEvents;
+        EventQueue& q = mKind == Kind::Keyboard ? gKeyEvents : gMouseEvents;
         const DWORD want = *inOut;
         DWORD n = 0;
         for (; n < want && n < q.size(); ++n)
         {
             if (out)
             {
-                memcpy(reinterpret_cast<BYTE*>(out) + n * objSize, &q[n], sizeof(DIDEVICEOBJECTDATA));
+                memcpy(reinterpret_cast<BYTE*>(out) + n * objSize, &q.e[n], sizeof(DIDEVICEOBJECTDATA));
             }
         }
         if (!(flags & DIGDD_PEEK))
         {
-            q.erase(q.begin(), q.begin() + n);
+            q.drop(n);
         }
         *inOut = n;
         return DI_OK;

@@ -1,5 +1,5 @@
 diff --git a/Source/Ambulance_110.cpp b/Source/Ambulance_110.cpp
-index 2369b4d..af1e163 100644
+index 2369b4d..5ab66c5 100644
 --- a/Source/Ambulance_110.cpp
 +++ b/Source/Ambulance_110.cpp
 @@ -1,4 +1,5 @@
@@ -18,7 +18,7 @@ index 2369b4d..af1e163 100644
          return false;
      }
 diff --git a/Source/BitSet32.hpp b/Source/BitSet32.hpp
-index 3b50635..527f882 100644
+index 3b50635..4207e06 100644
 --- a/Source/BitSet32.hpp
 +++ b/Source/BitSet32.hpp
 @@ -11,6 +11,41 @@ EXTERN_GLOBAL(u32, gFlags_67ACF8);
@@ -253,7 +253,7 @@ index 7303340..d875a77 100644
          Camera_0xBC::ApplyZOffsetToScreenPosition_436860(pPed, xpos, ypos, zposToUse);
          SetCamera_41E3D0(xpos, ypos, zposToUse, zoom);
 diff --git a/Source/CarAI_78.cpp b/Source/CarAI_78.cpp
-index bc42d89..1407f6c 100644
+index bc42d89..04cfaac 100644
 --- a/Source/CarAI_78.cpp
 +++ b/Source/CarAI_78.cpp
 @@ -2960,7 +2960,7 @@ void CarAI_78::UpdateStateMachine_44E560()
@@ -265,8 +265,23 @@ index bc42d89..1407f6c 100644
      Fix16 dx;
  
      if (field_0_car->field_60_pChaseTask)
+@@ -4693,6 +4693,14 @@ void CarAI_78::ManageCollisions_452A20()
+ {
+     Fix16_Point v45;
+ 
++#ifdef N64
++    // The other car may have been removed since the crash: the original reads its sprite, which is no longer there, and stops
++    if (field_24_bf.b12 && (!field_68_car_in_collision || !field_68_car_in_collision->field_50_car_sprite))
++    {
++        field_24_bf.b12 = false;
++        field_68_car_in_collision = 0;
++    }
++#endif
+     if (field_24_bf.b12)
+     {
+         if (field_68_car_in_collision->IsDespawning_4215B0())
 diff --git a/Source/CarInfo_808.cpp b/Source/CarInfo_808.cpp
-index 1502a0c..40f9e00 100644
+index 1502a0c..bc3d5fb 100644
 --- a/Source/CarInfo_808.cpp
 +++ b/Source/CarInfo_808.cpp
 @@ -374,6 +374,13 @@ s32 __stdcall CarInfo_808::PushData_430E60(void* pSrc, u32 size)
@@ -834,7 +849,7 @@ index 22f9a5d..2ea36fc 100644
 +#endif
  }
 diff --git a/Source/Explosion_30.cpp b/Source/Explosion_30.cpp
-index d3c6944..2ad2277 100644
+index d3c6944..6d5f3f3 100644
 --- a/Source/Explosion_30.cpp
 +++ b/Source/Explosion_30.cpp
 @@ -964,6 +964,21 @@ char_type Explosion_30::Update_5434A0(Fix16 speed, Ang16 ang)
@@ -1608,6 +1623,32 @@ index d795ddf..9d2e1cd 100644
      field_EE0E_credits.LoadCredits_483F20();
  }
  
+diff --git a/Source/Frontend.hpp b/Source/Frontend.hpp
+index e7545b9..628cd36 100644
+--- a/Source/Frontend.hpp
++++ b/Source/Frontend.hpp
+@@ -126,9 +126,21 @@ struct MenuPage_0xBCA
+ 
+     u16 field_0_number_of_options;
+     u16 field_2_number_of_elements;
++#ifdef N64
++    menu_option_0x82 field_4_options_array[11]; // the Options page has 10 rows and "back"
++#else
+     menu_option_0x82 field_4_options_array[10];
++#endif
++#ifdef N64
++    menu_element_0x6E field_518_elements_array[20]; // the Options page has 10 rows of 2 arrows
++#else
+     menu_element_0x6E field_518_elements_array[15];
++#endif
++#ifdef N64
++    kind_beaver_6 field_B8A[11]; // one for each option: with 10, the cursor skipped "back"
++#else
+     kind_beaver_6 field_B8A[10];
++#endif
+     u16 field_BC6_current_option_idx;
+     s16 field_BC8_default_option_idx;
+ };
 diff --git a/Source/Function.hpp b/Source/Function.hpp
 index b09cf6b..5772db5 100644
 --- a/Source/Function.hpp
@@ -2153,7 +2194,7 @@ index 802ae85..e6f8b0e 100644
      memset(&header, 0, sizeof(header));
      computer_name_size = 29;
 diff --git a/Source/InputRecorder_67F8B0.hpp b/Source/InputRecorder_67F8B0.hpp
-index e8cef45..4850d11 100644
+index e8cef45..0c8b260 100644
 --- a/Source/InputRecorder_67F8B0.hpp
 +++ b/Source/InputRecorder_67F8B0.hpp
 @@ -72,7 +72,11 @@ class InputRecorder_67F8B0
@@ -2169,7 +2210,7 @@ index e8cef45..4850d11 100644
  
      EXPORT void StaticShutdown_4CDCD0(); // static dtor
 diff --git a/Source/MapRenderer.cpp b/Source/MapRenderer.cpp
-index a73a45f..dc7eb2b 100644
+index a73a45f..9700a1a 100644
 --- a/Source/MapRenderer.cpp
 +++ b/Source/MapRenderer.cpp
 @@ -114,7 +114,7 @@ static inline f32 Fix16ToF32_P3(const Fix16& v)
@@ -2379,7 +2420,59 @@ index a73a45f..dc7eb2b 100644
              {
                  gTileDrawFlags_6F6560 = gTileDrawFlags_6F6560 | 0x80;
              }
-@@ -2392,7 +2392,7 @@ void MapRenderer::draw_left_4F3C00(u16& side_word, Fix16& a2, Fix16& a3, Fix16&
+@@ -1340,10 +1340,51 @@ void MapRenderer::draw_bottom_4ED290(u16& bottom_word)
+     }
+ }
+ 
++#ifdef N64
++// N64: the plain ground goes to the renderer as a grid, all of a layer at once (render_n64.c)
++struct N64Tex;
++extern "C" int gta2_n64_lids_begin(float ox, float oy, float step, int nx, int ny);
++extern "C" int gta2_n64_lid_seen(int i, int j);
++extern "C" int gta2_n64_lid(N64Tex* t, int i, int j, int order, int grey, int see_through);
++extern "C" int gta2_n64_flat_light(void); // gbh_n64.cpp
++extern "C" void gta2_n64_lids_end(void);
++extern "C" void gta2_n64_faces_begin(float ox, float oy, float step, float w);
++extern "C" void gta2_n64_face(N64Tex* t, int i, int j, int side, int order, int grey, int see_through);
++static bool sN64Lids;
++static s32 sN64LidI, sN64LidJ; // place in the grid of the block being drawn
++// 1: nothing else to do for this top
++static inline bool N64_Lid(MapRenderer* pThis, u16 lid, s32 i, s32 j)
++{
++    if (!gta2_n64_lid_seen(i, j))
++    {
++        return true;
++    }
++    u16 texture_idx = gGtx_0x106C_703DD4->GetTile_5AA870(lid & 0x3FF);
++    return !texture_idx || gta2_n64_lid(reinterpret_cast<N64Tex*>(gTextureCache_15D8_705064->GetTexture_46BB50(texture_idx)->field_1C_ptr), i, j,
++                                        (kLidFlags_620FA4[lid >> 13] >> 3) & 15, pThis->GetColour_46B5E0((lid >> 10) & 3), (lid & 0x1000) != 0) != 0;
++}
++// One of the four sides of a plain block, if it is seen from here
++static void N64_Face(u16 word, s32 side, const s32* pFlags, u8 colour, s32 di = 0, s32 dj = 0)
++{
++    u16 texture_idx = gGtx_0x106C_703DD4->GetTile_5AA870(word & 0x3FF);
++    if (texture_idx)
++    {
++        gta2_n64_face(reinterpret_cast<N64Tex*>(gTextureCache_15D8_705064->GetTexture_46BB50(texture_idx)->field_1C_ptr), sN64LidI + di, sN64LidJ + dj, side,
++                      (pFlags[word >> 13] >> 3) & 15, colour, (word & 0x1000) != 0);
++    }
++}
++#endif
++
+ // https://decomp.me/scratch/pJOfC
+ MATCH_FUNC(0x4ee130)
+ void MapRenderer::draw_lid_4EE130()
+ {
++#ifdef N64
++    if (sN64Lids && gDiagonalLidType_620F20 == -1 && N64_Lid(this, gLidType_6F6274, sN64LidI, sN64LidJ))
++    {
++        return;
++    }
++#endif
+     if (!bSkip_lid_67D546)
+     {
+         gVertProjector2.ProjectVertTop_46BD40(gXCoord_6F63AC, gYCoord_6F63B8, &gTileVerts_6F65A8[0]);
+@@ -2392,7 +2433,7 @@ void MapRenderer::draw_left_4F3C00(u16& side_word, Fix16& a2, Fix16& a3, Fix16&
          {
              //BlockSideWord word = *(BlockSideWord*)&side_word;
              //if (word.flat)
@@ -2388,7 +2481,7 @@ index a73a45f..dc7eb2b 100644
              {
                  gTileDrawFlags_6F6560 = gTileDrawFlags_6F6560 | 0x80;
              }
-@@ -2499,7 +2499,7 @@ void MapRenderer::draw_right_4F4250(u16& side_word, Fix16& a2, Fix16& a3, Fix16&
+@@ -2499,7 +2540,7 @@ void MapRenderer::draw_right_4F4250(u16& side_word, Fix16& a2, Fix16& a3, Fix16&
          {
              //BlockSideWord word = *(BlockSideWord*)&side_word;
              //if (word.flat)
@@ -2397,7 +2490,7 @@ index a73a45f..dc7eb2b 100644
              {
                  gTileDrawFlags_6F6560 = gTileDrawFlags_6F6560 | 0x80;
              }
-@@ -2540,7 +2540,7 @@ void MapRenderer::draw_top_4F4600(u16& side_word, Fix16& a2, Fix16& a3, Fix16& a
+@@ -2540,7 +2581,7 @@ void MapRenderer::draw_top_4F4600(u16& side_word, Fix16& a2, Fix16& a3, Fix16& a
          {
              //BlockSideWord word = *(BlockSideWord*)&side_word;
              //if (word.flat)
@@ -2406,7 +2499,7 @@ index a73a45f..dc7eb2b 100644
              {
                  gTileDrawFlags_6F6560 = gTileDrawFlags_6F6560 | 0x80;
              }
-@@ -2581,7 +2581,7 @@ void MapRenderer::draw_bottom_4F49B0(u16& side_word, Fix16& a2, Fix16& a3, Fix16
+@@ -2581,7 +2622,7 @@ void MapRenderer::draw_bottom_4F49B0(u16& side_word, Fix16& a2, Fix16& a3, Fix16
          {
              //BlockSideWord word = *(BlockSideWord*)&side_word;
              //if (word.flat)
@@ -2415,7 +2508,706 @@ index a73a45f..dc7eb2b 100644
              {
                  gTileDrawFlags_6F6560 = gTileDrawFlags_6F6560 | 0x80;
              }
-@@ -3525,6 +3525,10 @@ static inline void AddToDrawListByVal(MapRenderer* pThis, s32 x, s32 y)
+@@ -3358,7 +3399,39 @@ void MapRenderer::RenderFlatBlock_4F66C0()
+ {
+     u16 v6;
+     gCurrentSlope_6F646C.field_0_gradient_direction = 0;
+-
++#ifdef N64
++    const bool n64_fast = sN64Lids && !bSkip_left_67D6BF && !bSkip_right_67D4E4 && !bSkip_top_67D574 && !bSkip_bottom_67D4E7;
++    if (n64_fast)
++    {
++        // Two opposite sides, one of them with holes: the other is also seen from behind, through it. The same as the two pairs below: a side in the place of the
++        // opposite one, which is the side of the next block over
++        const u16 l = gBlockLeft_6F62F6, r = gBlockRight_6F63C6, t = gBlockTop_6F62F4, b = gBlockBottom_6F6468;
++        if (l && r)
++        {
++            if ((r & 0x1000) && gXCoord_6F63AC.mValue + 0x4000 >= 0)
++            {
++                N64_Face(l | 0x1000, 0, kLeftSideFlags_620F24, field_C_colour_t1, 1, 0);
++            }
++            if ((l & 0x1000) && gXCoord_6F63AC.mValue <= 0)
++            {
++                N64_Face(r | 0x1000, 1, kRightSideFlags_620F44, field_D_right_colour, -1, 0);
++            }
++        }
++        if (t && b)
++        {
++            if ((b & 0x1000) && gYCoord_6F63B8.mValue + 0x4000 >= 0)
++            {
++                N64_Face(t | 0x1000, 2, kTopSideFlags_620F64, field_F_colour_t3, 0, 1);
++            }
++            if ((t & 0x1000) && gYCoord_6F63B8.mValue <= 0)
++            {
++                N64_Face(b | 0x1000, 3, kBottomSideFlags_620F84, field_E_colour_t2, 0, -1);
++            }
++        }
++    }
++    else
++    {
++#endif
+     if (gBlockLeft_6F62F6 && gBlockRight_6F63C6)
+     {
+         if ((gBlockRight_6F63C6 & 0x1000) != 0)
+@@ -3386,6 +3459,37 @@ void MapRenderer::RenderFlatBlock_4F66C0()
+             MapRenderer::draw_bottom_4F49B0(v6, kZeroOnePoint_6F6484.x, kZeroOnePoint_6F6484.y, kZeroOnePoint_6F6484.x);
+         }
+     }
++#ifdef N64
++    }
++#endif
++#ifdef N64
++    if (n64_fast)
++    {
++        // The same choices as below. A side is seen only from the inside of the screen, that is, from beyond the plane it is in (the camera is at 0, 0)
++        const u16 l = gBlockLeft_6F62F6, r = gBlockRight_6F63C6, t = gBlockTop_6F62F4, b = gBlockBottom_6F6468;
++        if (l && gXCoord_6F63AC.mValue >= 0 && (!r || !(r & 0x1000) || (l & 0x1000)))
++        {
++            N64_Face(l, 0, kLeftSideFlags_620F24, field_C_colour_t1);
++        }
++        if (r && gXCoord_6F63AC.mValue + 0x4000 <= 0 && (!l || !(l & 0x1000) || (r & 0x1000)))
++        {
++            N64_Face(r, 1, kRightSideFlags_620F44, field_D_right_colour);
++        }
++        if (t && gYCoord_6F63B8.mValue >= 0 && (!b || !(b & 0x1000) || (t & 0x1000)))
++        {
++            N64_Face(t, 2, kTopSideFlags_620F64, field_F_colour_t3);
++        }
++        if (b && gYCoord_6F63B8.mValue + 0x4000 <= 0 && (!t || !(t & 0x1000) || (b & 0x1000)))
++        {
++            N64_Face(b, 3, kBottomSideFlags_620F84, field_E_colour_t2);
++        }
++        if (gLidType_6F6274)
++        {
++            MapRenderer::draw_lid_4EE130();
++        }
++        return;
++    }
++#endif
+     if (gBlockLeft_6F62F6) // line 103
+     {
+         if (gBlockRight_6F63C6 == 0 || (gBlockRight_6F63C6 & 0x1000) == 0 || (gBlockLeft_6F62F6 & 0x1000) != 0)
+@@ -3501,13 +3605,619 @@ void MapRenderer::ClearDrawnTileCount_4F6A10()
+     field_2F00_drawn_tile_count = 0;
+ }
+ 
++#ifdef N64
++// ---- N64: the map as lists for the RSP (rsp_gta2map.S) ----
++#include "n64_faces.h"
++// All that is around the camera, with two blocks to spare on each side: made again only when the camera gets to the edge. Blocks that are not plain (slopes,
++// diagonals, half blocks) go on being drawn one by one.
++extern "C" int gta2_n64_map_ok(void); // render_n64.c
++extern "C" float gta2_n64_screen_x(void);
++extern "C" void gta2_n64_map_build(void);
++extern "C" int gta2_n64_map_tile(int tile, N64Tex* t, float step);
++extern "C" void gta2_n64_map_forget(int tile);
++extern "C" int gta2_n64_map_warm(N64Tex* t, float step);
++extern "C" int gta2_n64_map_keep(void);
++extern "C" void gta2_n64_map_layer(int z, const float o[2][2], const float step[2], float w, int x0, int y0, int nx, int ny, const u8* grey, int ambient);
++extern "C" void gta2_n64_map_faces(const u32* list, int count);
++extern "C" void gta2_n64_map_ground(const u32* list, int count, int grey, int see_through);
++extern "C" void gta2_n64_map_ground_lit(const u32* list, int count, int shade, int see_through);
++extern "C" u8 gta2_n64_map_memory[0x1F800]; // gbh_n64.cpp
++extern "C" void gta2_n64_capture_begin(float x, float y, float z);
++extern "C" int gta2_n64_capture_end(const N64Face** faces);
++extern "C" void gta2_n64_faces_layer(int z, float height, float k, float cx, float cy);
++extern "C" void gta2_n64_faces_draw(const N64Face* f, int n, int wx, int wy, float rx, float ry);
++extern "C" int gta2_n64_lights_begin(int lists);
++extern "C" void gta2_n64_lights_end(int x0, int y0);
++extern "C" int gta2_n64_lights_ambient(void);
++extern "C" void data_cache_hit_writeback(const void* p, unsigned long bytes);
++
++static u16 sChanged[32]; // tiles with another picture since the last frame: the animated ones, a few in every step
++static s32 sNChanged;
++void N64_TileChanged(u16 tile)
++{
++    if (sNChanged <= static_cast<s32>(GTA2_COUNTOF(sChanged)))
++    {
++        if (sNChanged < static_cast<s32>(GTA2_COUNTOF(sChanged)))
++        {
++            sChanged[sNChanged] = tile;
++        }
++        ++sNChanged;
++    }
++}
++namespace
++{
++enum
++{
++    kMapLines = 31, // columns or rows of the lists, at most
++    kMapWords = 3072,
++    kMapSpecials = 192,
++    kMapSpare = 4,
++    // groups of each layer: sides seen from behind, with holes, whole; then the ground by shade (4), and the same with holes (4)
++    kMapGroups = 11
++};
++struct N64Map
++{
++    s32 x0, y0, nx, ny;
++    u32 age;
++    f32 step;
++    const void* level;
++    u32* words;
++    u16 start[7][kMapGroups + 1];
++    s32 nspecials[7];
++    u8 special[7][kMapSpecials][2];
++};
++N64Map sMap;
++// Blocks to spare on each side. After a jump to another place it starts at 0 and grows by one per frame: all the textures of what is around, at once,
++// stopped the game for 0.14 s
++s32 sMapSpare = kMapSpare;
++u32 sMapWords[4][kMapWords] __attribute__((aligned(16)));
++u32 sMapTurn;
++
++void SortWords(u32* p, s32 n)
++{
++    for (s32 gap = n > 40 ? 40 : n > 13 ? 13 : 4;; gap = gap > 13 ? 13 : gap > 4 ? 4 : 1)
++    {
++        for (s32 i = gap; i < n; i++)
++        {
++            const u32 v = p[i];
++            s32 j = i;
++            for (; j >= gap && p[j - gap] > v; j -= gap)
++            {
++                p[j] = p[j - gap];
++            }
++            p[j] = v;
++        }
++        if (gap == 1)
++        {
++            return;
++        }
++    }
++}
++u16 sTileState[1024]; // build << 2 | (state + 1), see gta2_n64_map_tile
++u16 sBuild;
++// -1: no room for its texture
++s32 MapTile(u16 word, f32 step)
++{
++    u16& st = sTileState[word & 0x3FF];
++    if ((st >> 2) == sBuild)
++    {
++        return (st & 3) - 1;
++    }
++    u16 idx = gGtx_0x106C_703DD4->GetTile_5AA870(word & 0x3FF);
++    const s32 r = idx ? gta2_n64_map_tile(word & 0x3FF, reinterpret_cast<N64Tex*>(gTextureCache_15D8_705064->GetTexture_46BB50(idx)->field_1C_ptr), step) : 0;
++    st = static_cast<u16>(sBuild << 2 | (r + 1));
++    return r;
++}
++
++bool MapBuild(s32 min_x, s32 min_y, s32 max_x, s32 max_y, f32 step)
++{
++    N64Map& m = sMap;
++    m.level = nullptr;
++    const s32 nx = max_x - min_x + 1, ny = max_y - min_y + 1;
++    const s32 sx = (kMapLines - nx) / 2 < sMapSpare ? (kMapLines - nx) / 2 : sMapSpare, sy = (kMapLines - ny) / 2 < sMapSpare ? (kMapLines - ny) / 2 : sMapSpare;
++    if (sx < 0 || sy < 0)
++    {
++        return false;
++    }
++    m.x0 = min_x - sx, m.y0 = min_y - sy;
++    m.nx = nx + 2 * sx, m.ny = ny + 2 * sy;
++    m.step = step;
++    if (++sBuild >= 0x3FFF)
++    {
++        memset(sTileState, 0, sizeof(sTileState));
++        sBuild = 1;
++    }
++    sNChanged = 0;
++    gta2_n64_map_build();
++    m.words = sMapWords[++sMapTurn & 3];
++    static struct { u32 word; u8 z, group; } sTmp[kMapWords];
++    s32 n = 0;
++    static u16 count[7][kMapGroups];
++    memset(count, 0, sizeof(count));
++    memset(m.nspecials, 0, sizeof(m.nspecials));
++    gmp_compressed_map_32* pDmap = gMap_0x370_6F6268->field_0_pDmap;
++    static const s32* const kFlags[4] = {kLeftSideFlags_620F24, kRightSideFlags_620F44, kTopSideFlags_620F64, kBottomSideFlags_620F84};
++    auto add = [&](s32 z, s32 g, u32 word) {
++        sTmp[n].word = word;
++        sTmp[n].z = static_cast<u8>(z);
++        sTmp[n++].group = static_cast<u8>(g);
++        ++count[z][g];
++    };
++    for (s32 j = 0; j < m.ny; j++)
++    {
++        const s32 my = m.y0 + j < 0 ? 0 : m.y0 + j > 255 ? 255 : m.y0 + j;
++        const u32* base = pDmap->get_base_42A830(my, 0);
++        for (s32 i = 0; i < m.nx; i++)
++        {
++            const s32 mx = m.x0 + i < 0 ? 0 : m.x0 + i > 255 ? 255 : m.x0 + i;
++            const gmp_col_info* pCol = (gmp_col_info*)&pDmap->field_40008_pColumn[base[mx]];
++            const s32 top = pCol->field_0_height > 7 ? 7 : pCol->field_0_height;
++            const u32 place = static_cast<u32>(i) << 16 | static_cast<u32>(j) << 10;
++            for (s32 z = pCol->field_1_offset; z < top; z++)
++            {
++                const gmp_block_info* b = &pDmap->field_4000C_block[pCol->field_4_blockd[z - pCol->field_1_offset]];
++                const u16 lid = b->field_8_lid;
++                if (n > kMapWords - 9)
++                {
++                    return false;
++                }
++                bool plain = (b->field_B_slope_type & 0xFC) == 0;
++                const bool sides = (b->field_0_left | b->field_2_right | b->field_4_top | b->field_6_bottom) != 0;
++                s32 ready[5] = {0, 0, 0, 0, 0};
++                const u16 side[4] = {b->field_0_left, b->field_2_right, b->field_4_top, b->field_6_bottom};
++                if (plain && sides)
++                {
++                    for (s32 k = 0; k < 4 && plain; k++)
++                    {
++                        ready[k] = side[k] ? MapTile(side[k], step) : 0;
++                        plain = ready[k] >= 0;
++                    }
++                }
++                if (plain && lid)
++                {
++                    ready[4] = MapTile(lid, step);
++                    plain = ready[4] >= 0;
++                }
++                if (!plain)
++                {
++                    if (m.nspecials[z] == kMapSpecials)
++                    {
++                        return false;
++                    }
++                    m.special[z][m.nspecials[z]][0] = static_cast<u8>(i);
++                    m.special[z][m.nspecials[z]++][1] = static_cast<u8>(j);
++                    continue;
++                }
++                for (s32 k = 0; sides && k < 4; k++)
++                {
++                    const u16 w = side[k], other = side[k ^ 1];
++                    if (!w || !ready[k])
++                    {
++                        continue;
++                    }
++                    const u32 tile = static_cast<u32>(w & 0x3FF) << 22 | static_cast<u32>((kFlags[k][w >> 13] >> 3) & 15) << 6 | static_cast<u32>(k) << 4;
++                    // The same choices as in RenderFlatBlock_4F66C0
++                    if (!other || !(other & 0x1000) || (w & 0x1000))
++                    {
++                        add(z, (w & 0x1000) ? 1 : 2, tile | place | ((w & 0x1000) ? 8 : 0));
++                    }
++                    if (other & 0x1000) // seen from behind, through the one on the other side: in its place
++                    {
++                        const s32 bi = i + (k == 0 ? 1 : k == 1 ? -1 : 0), bj = j + (k == 2 ? 1 : k == 3 ? -1 : 0);
++                        if (bi >= 0 && bj >= 0)
++                        {
++                            add(z, 0, tile | static_cast<u32>(bi) << 16 | static_cast<u32>(bj) << 10 | 8);
++                        }
++                    }
++                }
++                if (lid && ready[4])
++                {
++                    add(z, 3 + ((lid >> 10) & 3) + ((lid & 0x1000) ? 4 : 0),
++                        static_cast<u32>(lid & 0x3FF) << 22 | place | static_cast<u32>((kLidFlags_620FA4[lid >> 13] >> 3) & 15) << 6);
++                }
++            }
++        }
++    }
++    static u16 at[7][kMapGroups];
++    s32 total = 0;
++    for (s32 z = 0; z < 7; z++)
++    {
++        // By group, each on its own cache lines (the RSP reads whole ones), and by texture inside
++        for (s32 g = 0; g < kMapGroups; g++)
++        {
++            m.start[z][g] = at[z][g] = static_cast<u16>(total);
++            total += (count[z][g] + 3) & ~3;
++        }
++        m.start[z][kMapGroups] = static_cast<u16>(total);
++        if (total > kMapWords - 32) // the last ones are read in pieces of 32
++        {
++            return false;
++        }
++    }
++    for (s32 k = 0; k < n; k++)
++    {
++        m.words[at[sTmp[k].z][sTmp[k].group]++] = sTmp[k].word;
++    }
++    for (s32 z = 0; z < 7; z++)
++    {
++        for (s32 g = 0; g < kMapGroups; g++)
++        {
++            SortWords(&m.words[m.start[z][g]], count[z][g]);
++            for (s32 k = count[z][g]; k & 3; k++)
++            {
++                m.words[m.start[z][g] + k] = 0xFFFFFFFF;
++            }
++        }
++    }
++    data_cache_hit_writeback(m.words, total * 4 + 16);
++    m.age = 0;
++    m.level = pDmap;
++    return true;
++}
++// The words of a group, without the filling at its end
++s32 MapCount(s32 z, s32 g)
++{
++    const u32* w = &sMap.words[sMap.start[z][g]];
++    s32 n = sMap.start[z][g + 1] - sMap.start[z][g];
++    while (n && w[n - 1] == 0xFFFFFFFF)
++    {
++        n--;
++    }
++    return n;
++}
++// 1 = the lists are good for this frame
++bool MapReady(s32 min_x, s32 min_y, s32 max_x, s32 max_y, f32 step)
++{
++    N64Map& m = sMap;
++    const Camera_0xBC* pCam = gViewCamera_676978;
++    // The highest layer (its top is 1 block below the camera at z = 0) is the widest on the screen: at most what the table of the RSP has (GM_STEP)
++    const f32 widest = pCam->field_60.x.ToFloat() * gta2_n64_screen_x() / (pCam->field_98_cam_pos2.field_8_z.ToFloat() + 1.0f);
++    if (widest > 380.0f || !gta2_n64_map_ok() || bShow_hidden_faces_67D5CD || bSkip_lid_67D546 || bSkip_left_67D6BF || bSkip_right_67D4E4 || bSkip_top_67D574 || bSkip_bottom_67D4E7)
++    {
++        return false;
++    }
++    bool good = sNChanged <= static_cast<s32>(GTA2_COUNTOF(sChanged));
++    for (s32 k = 0; good && k < sNChanged; k++)
++    {
++        const u16 st = sTileState[sChanged[k] & 0x3FF];
++        if ((st >> 2) == sBuild)
++        {
++            gta2_n64_map_forget(sChanged[k] & 0x3FF);
++            sTileState[sChanged[k] & 0x3FF] = 0;
++            good = (st & 3) != 1 && MapTile(sChanged[k], m.step) == 1; // it was not in the lists if there was nothing to see in it
++        }
++    }
++    sNChanged = 0;
++    if (!m.level || max_x < m.x0 || max_y < m.y0 || min_x >= m.x0 + m.nx || min_y >= m.y0 + m.ny)
++    {
++        sMapSpare = 0;
++        good = false;
++    }
++    else if (sMapSpare < kMapSpare)
++    {
++        ++sMapSpare;
++        good = false;
++    }
++    // Now and then in any case: a script can change the blocks themselves
++    if (!good || m.level != gMap_0x370_6F6268->field_0_pDmap || ++m.age > 30 || min_x < m.x0 || min_y < m.y0 || max_x >= m.x0 + m.nx ||
++        max_y >= m.y0 + m.ny || !gta2_n64_map_keep())
++    {
++        return MapBuild(min_x, min_y, max_x, max_y, step);
++    }
++    return true;
++}
++
++// ---- blocks that are not plain ----
++enum { kFaceBlocks = 256, kFaces = 900 };
++struct FaceBlock { gmp_block_info block; u16 first; s16 n; }; // n: faces, -1 = to be drawn by the engine, 0 with first = 0xFFFF: free
++FaceBlock sFaceBlock[kFaceBlocks];
++N64Face sFaces[kFaces];
++s32 sFacesN, sFaceBlocksN = -1;
++u8 sFaceShade[16]; // the shades they were kept with
++
++// One corner after the other: is it the same face?
++bool SameFace(const N64Face& a, const N64Face& b)
++{
++    return memcmp(&a, &b, sizeof(N64Face)) == 0;
++}
++void KeepFaces(MapRenderer* pThis, FaceBlock& e, s32 bx, s32 by, s32 bz)
++{
++    static const s8 kFrom[9][2] = {{0, 0}, {-1, -1}, {1, -1}, {-1, 1}, {1, 1}, {0, -1}, {0, 1}, {-1, 0}, {1, 0}};
++    CameraPos& cam = gViewCamera_676978->field_98_cam_pos2;
++    const Fix16 x = cam.field_0_x, y = cam.field_4_y;
++    N64Face list[48];
++    s32 n = 0;
++    bool good = true;
++    for (s32 k = 0; k < 9 && good; k++)
++    {
++        cam.field_0_x = Fix16(bx * 0x4000 + 0x2000 + kFrom[k][0] * 0xC000, 0);
++        cam.field_4_y = Fix16(by * 0x4000 + 0x2000 + kFrom[k][1] * 0xC000, 0);
++        gta2_n64_capture_begin(static_cast<f32>(bx), static_cast<f32>(by), static_cast<f32>(bz));
++        s32 px = bx, py = by;
++        pThis->RenderBlockAt_4F6880(px, py);
++        const N64Face* got;
++        const s32 ngot = gta2_n64_capture_end(&got);
++        good = ngot >= 0;
++        s32 after = 0; // new ones go where the engine had them: right after the one before
++        for (s32 i = 0; i < ngot && good; i++)
++        {
++            s32 j = 0;
++            while (j < n && !SameFace(list[j], got[i]))
++            {
++                j++;
++            }
++            if (j < n)
++            {
++                after = j + 1;
++                continue;
++            }
++            if (n == static_cast<s32>(GTA2_COUNTOF(list)))
++            {
++                good = false;
++                break;
++            }
++            memmove(&list[after + 1], &list[after], sizeof(N64Face) * (n - after));
++            list[after++] = got[i];
++            n++;
++        }
++    }
++    cam.field_0_x = x;
++    cam.field_4_y = y;
++    const u16 words[5] = {e.block.field_0_left, e.block.field_2_right, e.block.field_4_top, e.block.field_6_bottom, e.block.field_8_lid};
++    for (s32 i = 0; i < n && good; i++)
++    {
++        s32 w = 0;
++        for (; w < 5; w++)
++        {
++            u16 idx = (words[w] & 0x3FF) ? gGtx_0x106C_703DD4->GetTile_5AA870(words[w] & 0x3FF) : 0;
++            if (idx && gTextureCache_15D8_705064->GetTexture_46BB50(idx) == list[i].texture)
++            {
++                break;
++            }
++        }
++        good = w < 5;
++        list[i].tile = good ? words[w] & 0x3FF : 0;
++        list[i].texture = nullptr;
++    }
++    if (!good || sFacesN + n > kFaces)
++    {
++        e.n = -1;
++        return;
++    }
++    memcpy(&sFaces[sFacesN], list, sizeof(N64Face) * n);
++    e.first = static_cast<u16>(sFacesN);
++    e.n = static_cast<s16>(n);
++    sFacesN += n;
++}
++// false: the engine has to draw it
++bool DrawFaces(MapRenderer* pThis, s32 bx, s32 by, s32 z, f32 step)
++{
++    s32 cx = bx, cy = by;
++    const gmp_block_info* b = gMap_0x370_6F6268->GetBlockClamped_4DFEE0(cx, cy, z);
++    if (!b)
++    {
++        return true;
++    }
++    static_assert(sizeof(gmp_block_info) == 12, "gmp_block_info");
++    if (sFaceBlocksN < 0 || sFaceBlocksN > kFaceBlocks * 3 / 4 || sFacesN > kFaces - 48 || memcmp(sFaceShade, &pThis->field_C_colour_t1, sizeof(sFaceShade)) != 0)
++    {
++        memcpy(sFaceShade, &pThis->field_C_colour_t1, sizeof(sFaceShade));
++        for (auto& e : sFaceBlock)
++        {
++            e.first = 0xFFFF, e.n = 0;
++        }
++        sFacesN = sFaceBlocksN = 0;
++    }
++    const u32* key = reinterpret_cast<const u32*>(b);
++    u32 h = key[0] * 31u ^ key[1] * 17u ^ key[2];
++    h = (h ^ h >> 11 ^ h >> 19) & (kFaceBlocks - 1);
++    while (!(sFaceBlock[h].first == 0xFFFF && sFaceBlock[h].n == 0) && memcmp(&sFaceBlock[h].block, b, 12) != 0)
++    {
++        h = (h + 1) & (kFaceBlocks - 1);
++    }
++    FaceBlock& e = sFaceBlock[h];
++    if (e.first == 0xFFFF && e.n == 0)
++    {
++        e.block = *b;
++        e.first = 0;
++        ++sFaceBlocksN;
++        KeepFaces(pThis, e, bx, by, z);
++    }
++    if (e.n < 0)
++    {
++        return false;
++    }
++    // Its textures; the ones with nothing in them are left out
++    const N64Face* f = &sFaces[e.first];
++    const CameraPos& cam = gViewCamera_676978->field_98_cam_pos2;
++    const f32 rx = (Fix16(bx) - cam.field_0_x).ToFloat(), ry = (Fix16(by) - cam.field_4_y).ToFloat();
++    for (s32 i = 0; i < e.n;)
++    {
++        const s32 st = MapTile(f[i].tile, step);
++        if (st < 0)
++        {
++            return false;
++        }
++        s32 j = i + 1;
++        while (j < e.n && f[j].tile == f[i].tile)
++        {
++            j++;
++        }
++        if (st > 0)
++        {
++            gta2_n64_faces_draw(&f[i], j - i, bx, by, rx, ry);
++        }
++        i = j;
++    }
++    return true;
++}
++
++// The lists have a few blocks to spare on each side. When the view gets past them, new lists ask for several new rows at once: twenty textures or
++// more in the same frame, and the game hiccuped every second in a car. So the next rows, on the side the view moves to, are looked at beforehand,
++// a few textures per frame.
++void MapWarm()
++{
++    const N64Map& m = sMap;
++    if (!m.level)
++    {
++        return;
++    }
++    static f32 sX, sY, sVx, sVy;
++    static u32 sBuildSeen, sPos;
++    static s32 sDx, sDy;
++    const CameraPos& cam = gViewCamera_676978->field_98_cam_pos2;
++    const f32 x = cam.field_0_x.ToFloat(), y = cam.field_4_y.ToFloat();
++    const f32 mx = x - sX, my = y - sY;
++    sX = x, sY = y;
++    if (mx > 2.0f || mx < -2.0f || my > 2.0f || my < -2.0f) // somewhere else altogether
++    {
++        sVx = sVy = 0.0f;
++        return;
++    }
++    sVx += (mx - sVx) * 0.25f;
++    sVy += (my - sVy) * 0.25f;
++    const s32 dx = sVx > 0.02f ? 1 : sVx < -0.02f ? -1 : 0, dy = sVy > 0.02f ? 1 : sVy < -0.02f ? -1 : 0;
++    if (dx != sDx || dy != sDy || sBuildSeen != sBuild)
++    {
++        sDx = dx, sDy = dy, sBuildSeen = sBuild, sPos = 0;
++    }
++    const f32 ax = sVx < 0.0f ? -sVx : sVx, ay = sVy < 0.0f ? -sVy : sVy;
++    s32 textures = 1 + static_cast<s32>((ax + ay) * 6.0f), columns = 40;
++    const u32 nh = dy ? m.nx * kMapSpare : 0, nv = dx ? m.ny * kMapSpare : 0;
++    for (; textures > 0 && columns > 0 && sPos < nh + nv; ++sPos, --columns)
++    {
++        s32 bx, by;
++        if (sPos < nh)
++        {
++            const s32 row = sPos / m.nx;
++            bx = m.x0 + static_cast<s32>(sPos % m.nx);
++            by = dy > 0 ? m.y0 + m.ny + row : m.y0 - 1 - row;
++        }
++        else
++        {
++            const s32 k = sPos - nh, col = k / m.ny;
++            by = m.y0 + k % m.ny;
++            bx = dx > 0 ? m.x0 + m.nx + col : m.x0 - 1 - col;
++        }
++        if (bx < 0 || by < 0 || bx > 255 || by > 255)
++        {
++            continue;
++        }
++        for (s32 z = 0; z < 7; ++z)
++        {
++            const gmp_block_info* b = gMap_0x370_6F6268->get_block_4DFE10(bx, by, z);
++            if (!b)
++            {
++                continue;
++            }
++            const u16 words[5] = {b->field_8_lid, b->field_0_left, b->field_2_right, b->field_4_top, b->field_6_bottom};
++            for (s32 k = 0; k < 5; ++k)
++            {
++                u16 idx = words[k] & 0x3FF ? gGtx_0x106C_703DD4->GetTile_5AA870(words[k] & 0x3FF) : 0;
++                if (idx)
++                {
++                    textures -= gta2_n64_map_warm(reinterpret_cast<N64Tex*>(gTextureCache_15D8_705064->GetTexture_46BB50(idx)->field_1C_ptr), m.step);
++                }
++            }
++        }
++    }
++}
++} // namespace
++
++// Between a menu and a game: the map that comes next can be loaded where the last one was, so nothing kept from that one may be taken for it
++extern "C" void gta2_n64_map_reset(void)
++{
++    sMap.level = nullptr;
++    sFaceBlocksN = -1;
++    sNChanged = 0;
++}
++
++void MapRenderer::N64_DrawLayer(s32 z, s32 min_x, s32 min_y, s32 max_x, s32 max_y)
++{
++    N64Map& m = sMap;
++    const CameraPos& cam = gViewCamera_676978->field_98_cam_pos2;
++    if (m.start[z][0] != m.start[z][kMapGroups])
++    {
++        const f32 step[2] = {gScreenScaleTop_6F628C.ToFloat(), gScreenScaleBottom_6F633C.ToFloat()};
++        const f32 x = (Fix16(m.x0) - cam.field_0_x).ToFloat(), y = (Fix16(m.y0) - cam.field_4_y).ToFloat();
++        const f32 cx = (u32)gViewCamera_676978->field_70_screen_px_center_x, cy = (u32)gViewCamera_676978->field_74_screen_px_center_y;
++        const f32 o[2][2] = {{x * step[0] + cx, y * step[0] + cy}, {x * step[1] + cx, y * step[1] + cy}};
++        const u8 grey[8] = {static_cast<u8>(field_C_colour_t1), static_cast<u8>(field_D_right_colour), static_cast<u8>(field_F_colour_t3), static_cast<u8>(field_E_colour_t2),
++                            static_cast<u8>(GetColour_46B5E0(0)), static_cast<u8>(GetColour_46B5E0(1)), static_cast<u8>(GetColour_46B5E0(2)), static_cast<u8>(GetColour_46B5E0(3))};
++        gta2_n64_map_layer(z, o, step, gInvDepthBottom_6F6318.ToFloat() / gInvDepthTop_6F656C.ToFloat(), m.x0, m.y0, m.nx, m.ny, grey, gta2_n64_lights_ambient());
++        for (s32 g = 0; g < 3; g++)
++        {
++            gta2_n64_map_faces(&m.words[m.start[z][g]], MapCount(z, g));
++        }
++    }
++    // The rest, from the outside to the centre
++    s32 order[kMapSpecials], n = 0;
++    const s32 ccx = cam.field_0_x.ToInt() - m.x0, ccy = cam.field_4_y.ToInt() - m.y0;
++    for (s32 k = 0; k < m.nspecials[z]; k++)
++    {
++        const s32 i = m.special[z][k][0], j = m.special[z][k][1];
++        if (m.x0 + i < min_x || m.x0 + i > max_x || m.y0 + j < min_y || m.y0 + j > max_y)
++        {
++            continue;
++        }
++        const s32 key = ((i < ccx ? ccx - i : i - ccx) + (j < ccy ? ccy - j : j - ccy)) << 16 | i << 8 | j;
++        s32 p = n++;
++        for (; p > 0 && order[p - 1] < key; p--)
++        {
++            order[p] = order[p - 1];
++        }
++        order[p] = key;
++    }
++    if (n)
++    {
++        gta2_n64_faces_layer(z, cam.field_8_z.ToFloat() + 8.0f - static_cast<f32>(z), gViewCamera_676978->field_60.x.ToFloat(),
++                             static_cast<f32>(static_cast<s32>(gViewCamera_676978->field_70_screen_px_center_x)), static_cast<f32>(static_cast<s32>(gViewCamera_676978->field_74_screen_px_center_y)));
++    }
++    for (s32 k = 0; k < n; k++)
++    {
++        s32 x = m.x0 + ((order[k] >> 8) & 0xFF), y = m.y0 + (order[k] & 0xFF);
++        if (DrawFaces(this, x, y, z, m.step))
++        {
++            continue;
++        }
++        RenderBlockAt_4F6880(x, y);
++    }
++    if (m.start[z][0] != m.start[z][kMapGroups])
++    {
++        for (s32 g = 3; g < kMapGroups; g++)
++        {
++            const s32 count = MapCount(z, g);
++            gta2_n64_map_ground(&m.words[m.start[z][g]], count, GetColour_46B5E0((g - 3) & 3), g >= 7);
++            gta2_n64_map_ground_lit(&m.words[m.start[z][g]], count, (g - 3) & 3, g >= 7);
++        }
++    }
++}
++#endif
++
+ // AddToDrawList_46BB90 with by-value coordinates, for Draw_4F6A20: the original's block loops are
+ // fully strength-reduced (both `max - rel` and `min + rel` as induction variables and a count-down
+ // counter), which VC6 only does when the expressions are written in the calls themselves (with
+ // `xpos_right`/`ypos_upwards` locals it reduces one of the two), and the header's `s32&` parameters
+ // can't take those rvalues.
++#ifdef N64
++// N64: which blocks of the layer are already in the list (the view is far narrower than 64 blocks), instead of searching it for each one
++static u8 sN64InList[64][64];
++static u8 sN64ListStamp;
++#endif
+ static inline void AddToDrawListByVal(MapRenderer* pThis, s32 x, s32 y)
+ {
++#ifdef N64
++    u8& seen = sN64InList[y & 63][x & 63];
++    if (seen == sN64ListStamp)
++    {
++        return;
++    }
++    seen = sN64ListStamp;
++    Nanobotz_8* pNew = &pThis->field_1C_draw_list[pThis->field_2EFC_curr_draw_layer_size++];
++    pNew->field_0_x = x;
++    pNew->field_4_y = y;
++    return;
++#endif
+     Nanobotz_8* pPos = &pThis->field_1C_draw_list[pThis->field_2EFC_curr_draw_layer_size];
+     pPos->field_0_x = x;
+     pPos->field_4_y = y;
+@@ -3525,6 +4235,10 @@ static inline void AddToDrawListByVal(MapRenderer* pThis, s32 x, s32 y)
  
  // https://decomp.me/scratch/VJVUz
  WIP_FUNC(0x4f6a20)
@@ -2426,7 +3218,22 @@ index a73a45f..dc7eb2b 100644
  void MapRenderer::Draw_4F6A20()
  {
      WIP_IMPLEMENTED;
-@@ -3541,7 +3545,13 @@ void MapRenderer::Draw_4F6A20()
+@@ -3536,12 +4250,28 @@ void MapRenderer::Draw_4F6A20()
+         MapRenderer::ambient_light_tick_4E9EA0();
+     }
+ 
++#ifdef N64
++    // The blocks in view, read once per column and not once per layer (the lowest layer is the widest)
++    enum { kGrid = 48 };
++    struct N64Block { gmp_block_info* pBlock; u8 i, j; };
++    N64Block(*const sBlocks)[kGrid * kGrid] = reinterpret_cast<N64Block(*)[kGrid * kGrid]>(gta2_n64_map_memory);
++    static_assert(sizeof(N64Block) * 7 * kGrid * kGrid <= 0x1F800, "gta2_n64_map_memory");
++    s32 n64_count[7] = {0, 0, 0, 0, 0, 0, 0};
++    bool n64_lists = false;
++    s32 n64_x0 = 0, n64_y0 = 0, n64_nx = 0, n64_ny = 0;
++#endif
+     // render all things
+     for (s32 zLayer = 0; zLayer < 7; zLayer++)
      {
          if (zLayer != 0)
          {
@@ -2440,8 +3247,168 @@ index a73a45f..dc7eb2b 100644
          }
  
          // render blocks
+@@ -3611,17 +4341,128 @@ void MapRenderer::Draw_4F6A20()
+             gInvDepthTop_6F656C = unknown_2;
+             gScreenScaleTop_6F628C = unknown_2 * gViewCamera_676978->field_60.x;
+ 
++#ifdef N64
++            if (zLayer == 0)
++            {
++                n64_lists = MapReady(min_x, min_y, max_x, max_y, gScreenScaleTop_6F628C.ToFloat());
++                gta2_n64_lights_begin(n64_lists);
++            }
++#endif
+             // if zLayer = 0, reset lights
+-            if (zLayer == 0 && gLighting_626A09)
++            if (zLayer == 0 && gLighting_626A09
++#ifdef N64
++                && !gta2_n64_flat_light() // by day, or with the lights off: nobody asks for them
++#endif
++            )
+             {
+                 pgbh_ResetLights();
+                 pgbh_SetCamera((f32)min_x, (f32)min_y, (f32)max_x, (f32)max_y);
+                 LightGrid::SubmitLightsInArea_4D6E50(min_x, min_y, max_x, max_y);
++#ifdef N64
++                gta2_n64_lights_end(sMap.x0, sMap.y0);
++#endif
+             }
+ 
+             // Reset the size of draw layer size
+             ResetCount_45B040();
++#ifdef N64
++            if (++sN64ListStamp == 0)
++            {
++                memset(sN64InList, 0, sizeof(sN64InList));
++                sN64ListStamp = 1;
++            }
++#endif
+ 
++#ifdef N64
++            if (n64_lists)
++            {
++                sN64Lids = false;
++                N64_DrawLayer(zLayer, min_x, min_y, max_x, max_y);
++                continue;
++            }
++            if (zLayer == 0)
++            {
++                n64_x0 = min_x, n64_y0 = min_y, n64_nx = max_x - min_x + 1, n64_ny = max_y - min_y + 1;
++                if (n64_nx > kGrid || n64_ny > kGrid)
++                {
++                    n64_nx = 0;
++                }
++                gmp_compressed_map_32* pDmap = gMap_0x370_6F6268->field_0_pDmap;
++                gmp_block_info* pBlocks = pDmap->field_4000C_block;
++                for (s32 y = 0; n64_nx && y < n64_ny; y++)
++                {
++                    const s32 my = n64_y0 + y < 0 ? 0 : n64_y0 + y > 255 ? 255 : n64_y0 + y;
++                    for (s32 x = 0; x < n64_nx; x++)
++                    {
++                        const s32 mx = n64_x0 + x < 0 ? 0 : n64_x0 + x > 255 ? 255 : n64_x0 + x;
++                        const gmp_col_info* pCol = (gmp_col_info*)&pDmap->field_40008_pColumn[*pDmap->get_base_42A830(my, mx)];
++                        const s32 bottom = pCol->field_1_offset, top = pCol->field_0_height > 7 ? 7 : pCol->field_0_height;
++                        for (s32 z = bottom; z < top; z++)
++                        {
++                            auto& e = sBlocks[z][n64_count[z]++];
++                            e.pBlock = &pBlocks[pCol->field_4_blockd[z - bottom]];
++                            e.i = static_cast<u8>(x);
++                            e.j = static_cast<u8>(y);
++                        }
++                    }
++                }
++            }
++            sN64Lids = false;
++            if (n64_nx && min_x >= n64_x0 && min_y >= n64_y0 && max_x < n64_x0 + n64_nx && max_y < n64_y0 + n64_ny && !bShow_hidden_faces_67D5CD && !bSkip_lid_67D546)
++            {
++                const CameraPos& cam = gViewCamera_676978->field_98_cam_pos2;
++                const f32 step = gScreenScaleTop_6F628C.ToFloat();
++                sN64Lids = gta2_n64_lids_begin((Fix16(n64_x0) - cam.field_0_x).ToFloat() * step + (u32)gViewCamera_676978->field_70_screen_px_center_x,
++                                               (Fix16(n64_y0) - cam.field_4_y).ToFloat() * step + (u32)gViewCamera_676978->field_74_screen_px_center_y,
++                                               step, n64_nx, n64_ny) != 0;
++                if (sN64Lids)
++                {
++                    const f32 low = gScreenScaleBottom_6F633C.ToFloat();
++                    gta2_n64_faces_begin((Fix16(n64_x0) - cam.field_0_x).ToFloat() * low + (u32)gViewCamera_676978->field_70_screen_px_center_x,
++                                         (Fix16(n64_y0) - cam.field_4_y).ToFloat() * low + (u32)gViewCamera_676978->field_74_screen_px_center_y, low,
++                                         gInvDepthBottom_6F6318.ToFloat() / gInvDepthTop_6F656C.ToFloat());
++                }
++                // The plain ground straight to the renderer; blocks with something else to the list, from the centre outwards
++                // (drawn from the last to the first: a block can only be hidden by those nearer to the centre in both directions, so the sum of both distances
++                // is enough to order them)
++                const s32 ax = min_x - n64_x0, bx = max_x - n64_x0, ay = min_y - n64_y0, by = max_y - n64_y0;
++                const s32 cx = cam.field_0_x.ToInt() - n64_x0, cy = cam.field_4_y.ToInt() - n64_y0;
++                static s16 sHead[2 * kGrid + 2], sNext[kGrid * kGrid];
++                memset(sHead, 0xFF, sizeof(sHead));
++                s32 far_ = -1;
++                for (s32 k = 0; k < n64_count[zLayer]; k++)
++                {
++                    const s32 i = sBlocks[zLayer][k].i, j = sBlocks[zLayer][k].j;
++                    if (i < ax || i > bx || j < ay || j > by)
++                    {
++                        continue;
++                    }
++                    const gmp_block_info* b = sBlocks[zLayer][k].pBlock;
++                    if (sN64Lids && (b->field_B_slope_type & 0xFC) == 0 && (b->field_0_left | b->field_2_right | b->field_4_top | b->field_6_bottom) == 0)
++                    {
++                        if (!b->field_8_lid || N64_Lid(this, b->field_8_lid, i, j))
++                        {
++                            continue;
++                        }
++                    }
++                    s32 d = (i < cx ? cx - i : i - cx) + (j < cy ? cy - j : j - cy);
++                    d = d > 2 * kGrid ? 2 * kGrid : d;
++                    sNext[j * kGrid + i] = sHead[d];
++                    sHead[d] = static_cast<s16>(j * kGrid + i);
++                    far_ = d > far_ ? d : far_;
++                }
++                for (s32 d = 0; d <= far_; d++)
++                {
++                    for (s32 n = sHead[d]; n >= 0; n = sNext[n])
++                    {
++                        Nanobotz_8* pNew = &field_1C_draw_list[field_2EFC_curr_draw_layer_size++];
++                        pNew->field_0_x = n64_x0 + n % kGrid;
++                        pNew->field_4_y = n64_y0 + n / kGrid;
++                    }
++                }
++            }
++            else
++#endif
+             // Now iter over all blocks at zLayer and set up their rendering order
+             // Begin with the blocks at the center of the camera and go away
+             // In the end render in reverse order: far blocks to the nearest ones
+@@ -3642,11 +4483,28 @@ void MapRenderer::Draw_4F6A20()
+             Nanobotz_8* pIter = &field_1C_draw_list[field_2EFC_curr_draw_layer_size - 1];
+             while (j >= 0)
+             {
++#ifdef N64
++                sN64LidI = pIter->field_0_x - n64_x0;
++                sN64LidJ = pIter->field_4_y - n64_y0;
++#endif
+                 MapRenderer::RenderBlockAt_4F6880(pIter->field_0_x, pIter->field_4_y);
+                 j--;
+                 pIter--;
+             }
++#ifdef N64
++            if (sN64Lids)
++            {
++                gta2_n64_lids_end();
++                sN64Lids = false;
++            }
++#endif
+         }
+     }
+     gSpriteRenderer_67B580->Draw_495560(7);    // draw all sprites on the highest layer
++#ifdef N64
++    if (n64_lists)
++    {
++        MapWarm();
++    }
++#endif
+ }
+\ No newline at end of file
 diff --git a/Source/MapRenderer.hpp b/Source/MapRenderer.hpp
-index 1aeda88..1652925 100644
+index 1aeda88..9fb5063 100644
 --- a/Source/MapRenderer.hpp
 +++ b/Source/MapRenderer.hpp
 @@ -52,10 +52,10 @@ class MapRenderer
@@ -2458,6 +3425,52 @@ index 1aeda88..1652925 100644
      EXPORT void DrawTopSide_4EBA60(u16& top_word);
      EXPORT void DrawDiagonalUpLeftFace_4EC450(u16& left_word);
      EXPORT void DrawDiagonalUpRightFace_4EC7A0(u16& right_word);
+@@ -105,6 +105,9 @@ class MapRenderer
+     EXPORT void RenderBlockAt_4F6880(s32& pXCoord, s32& pYCoord);
+     EXPORT void ClearDrawnTileCount_4F6A10();
+     EXPORT void Draw_4F6A20();
++#ifdef N64
++    void N64_DrawLayer(s32 z, s32 min_x, s32 min_y, s32 max_x, s32 max_y);
++#endif
+ 
+     inline u32 update_and_get_gradient_direction(u32 idx)
+     {
+diff --git a/Source/ObjectDefinitions_8CA8.cpp b/Source/ObjectDefinitions_8CA8.cpp
+index 234cd32..c5cc599 100644
+--- a/Source/ObjectDefinitions_8CA8.cpp
++++ b/Source/ObjectDefinitions_8CA8.cpp
+@@ -346,6 +346,16 @@ void InitMapObjectOverrides()
+     printf("MapObjectOverride_54 array loaded!\n");
+ }
+ 
++// Tyre marks (and their copies, see CloneRemappedDefinitions_533C90): steps of game logic in each of their 4 phases. The PC's 45 keep
++// up to 360 on screen while a car spins, each one a sprite to update and two triangles to draw.
++#ifdef N64
++#ifndef N64_SKID_PHASE_STEPS
++#define N64_SKID_PHASE_STEPS 15
++#endif
++#else
++#define N64_SKID_PHASE_STEPS 45
++#endif
++
+ void InitCodeObjectTemplates()
+ {
+     gCodeObjectTemplates_6F9038[0] = CodeObjectTemplate_6C(149 ,1 ,0 ,0 ,0 ,0 ,0 ,0 ,0 ,kFpZeroForStaticInit_6FCE08 ,kFpZeroForStaticInit_6FCE08 ,0 ,1 ,1 ,4 ,0 ,0 ,kFpOne_6FCE0C ,kFpZeroForStaticInit_6FCE08 ,kFpZeroForStaticInit_6FCE08 ,kFpZeroForStaticInit_6FCE08 ,28 ,0 ,1 ,1 ,0 ,0 ,0 ,1);
+@@ -457,10 +467,10 @@ void InitCodeObjectTemplates()
+     gCodeObjectTemplates_6F9038[106] = CodeObjectTemplate_6C(281 ,1 ,0 ,282 ,0 ,1 ,11 ,13 ,4 ,kFpZeroForStaticInit_6FCE08 ,kFpZeroForStaticInit_6FCE08 ,0 ,1 ,1 ,4 ,0 ,0 ,kFpZeroForStaticInit_6FCE08 , kFpOne64th_6FCEB0 * Fix16(48) , kFpOne64th_6FCEB0 * Fix16(52) ,kFpZeroForStaticInit_6FCE08 ,10 ,0 ,0 ,1 ,0 ,1 ,0 ,1);
+     gCodeObjectTemplates_6F9038[107] = CodeObjectTemplate_6C(282 ,1 ,0 ,0 ,0 ,0 ,0 ,12 ,4 ,kFpZeroForStaticInit_6FCE08 ,kFpZeroForStaticInit_6FCE08 ,0 ,1 ,1 ,4 ,0 ,0 ,kFpZeroForStaticInit_6FCE08 , kFpOne64th_6FCEB0 * Fix16(48) ,kFpOne64th_6FCEB0 * Fix16(52) ,kFpZeroForStaticInit_6FCE08 ,10 ,0 ,0 ,1 ,0 ,0 ,0 ,1);
+     gCodeObjectTemplates_6F9038[108] = CodeObjectTemplate_6C(256 ,1 ,0 ,0 ,0 ,0 ,0 ,0 ,0 ,kFpZeroForStaticInit_6FCE08 ,kFpZeroForStaticInit_6FCE08 ,0 ,1 ,1 ,4 ,0 ,0 ,kFpZeroForStaticInit_6FCE08 ,kFpZeroForStaticInit_6FCE08 ,kFpZeroForStaticInit_6FCE08 ,kFpZeroForStaticInit_6FCE08 ,2 ,0 ,0 ,1 ,0 ,0 ,0 ,1);
+-    gCodeObjectTemplates_6F9038[109] = CodeObjectTemplate_6C(253 ,4 ,2 ,0 ,0 ,1 ,0 ,0 ,0 ,kFpZeroForStaticInit_6FCE08 ,kFpZeroForStaticInit_6FCE08 ,0 ,1 ,1 ,4 ,45 ,0 ,kFpZeroForStaticInit_6FCE08 ,kFpZeroForStaticInit_6FCE08 ,kFpZeroForStaticInit_6FCE08 ,kFpZeroForStaticInit_6FCE08 ,2 ,0 ,0 ,2 ,0 ,0 ,0 ,1);
+-    gCodeObjectTemplates_6F9038[110] = CodeObjectTemplate_6C(144 ,4 ,2 ,0 ,0 ,1 ,0 ,0 ,0 ,kFpZeroForStaticInit_6FCE08 ,kFpZeroForStaticInit_6FCE08 ,0 ,1 ,1 ,4 ,45 ,0 ,kFpZeroForStaticInit_6FCE08 ,kFpZeroForStaticInit_6FCE08 ,kFpZeroForStaticInit_6FCE08 ,kFpZeroForStaticInit_6FCE08 ,2 ,0 ,0 ,2 ,0 ,0 ,0 ,1);
+-    gCodeObjectTemplates_6F9038[111] = CodeObjectTemplate_6C(121 ,4 ,2 ,0 ,0 ,1 ,0 ,0 ,0 ,kFpZeroForStaticInit_6FCE08 ,kFpZeroForStaticInit_6FCE08 ,0 ,1 ,1 ,4 ,45 ,0 ,kFpZeroForStaticInit_6FCE08 ,kFpZeroForStaticInit_6FCE08 ,kFpZeroForStaticInit_6FCE08 ,kFpZeroForStaticInit_6FCE08 ,2 ,0 ,0 ,2 ,0 ,0 ,0 ,1);
+-    gCodeObjectTemplates_6F9038[112] = CodeObjectTemplate_6C(118 ,4 ,2 ,0 ,0 ,1 ,0 ,0 ,0 ,kFpZeroForStaticInit_6FCE08 ,kFpZeroForStaticInit_6FCE08 ,0 ,1 ,1 ,4 ,45 ,0 ,kFpZeroForStaticInit_6FCE08 ,kFpZeroForStaticInit_6FCE08 ,kFpZeroForStaticInit_6FCE08 ,kFpZeroForStaticInit_6FCE08 ,2 ,0 ,0 ,2 ,0 ,0 ,0 ,1);
++    gCodeObjectTemplates_6F9038[109] = CodeObjectTemplate_6C(253 ,4 ,2 ,0 ,0 ,1 ,0 ,0 ,0 ,kFpZeroForStaticInit_6FCE08 ,kFpZeroForStaticInit_6FCE08 ,0 ,1 ,1 ,4 ,N64_SKID_PHASE_STEPS ,0 ,kFpZeroForStaticInit_6FCE08 ,kFpZeroForStaticInit_6FCE08 ,kFpZeroForStaticInit_6FCE08 ,kFpZeroForStaticInit_6FCE08 ,2 ,0 ,0 ,2 ,0 ,0 ,0 ,1);
++    gCodeObjectTemplates_6F9038[110] = CodeObjectTemplate_6C(144 ,4 ,2 ,0 ,0 ,1 ,0 ,0 ,0 ,kFpZeroForStaticInit_6FCE08 ,kFpZeroForStaticInit_6FCE08 ,0 ,1 ,1 ,4 ,N64_SKID_PHASE_STEPS ,0 ,kFpZeroForStaticInit_6FCE08 ,kFpZeroForStaticInit_6FCE08 ,kFpZeroForStaticInit_6FCE08 ,kFpZeroForStaticInit_6FCE08 ,2 ,0 ,0 ,2 ,0 ,0 ,0 ,1);
++    gCodeObjectTemplates_6F9038[111] = CodeObjectTemplate_6C(121 ,4 ,2 ,0 ,0 ,1 ,0 ,0 ,0 ,kFpZeroForStaticInit_6FCE08 ,kFpZeroForStaticInit_6FCE08 ,0 ,1 ,1 ,4 ,N64_SKID_PHASE_STEPS ,0 ,kFpZeroForStaticInit_6FCE08 ,kFpZeroForStaticInit_6FCE08 ,kFpZeroForStaticInit_6FCE08 ,kFpZeroForStaticInit_6FCE08 ,2 ,0 ,0 ,2 ,0 ,0 ,0 ,1);
++    gCodeObjectTemplates_6F9038[112] = CodeObjectTemplate_6C(118 ,4 ,2 ,0 ,0 ,1 ,0 ,0 ,0 ,kFpZeroForStaticInit_6FCE08 ,kFpZeroForStaticInit_6FCE08 ,0 ,1 ,1 ,4 ,N64_SKID_PHASE_STEPS ,0 ,kFpZeroForStaticInit_6FCE08 ,kFpZeroForStaticInit_6FCE08 ,kFpZeroForStaticInit_6FCE08 ,kFpZeroForStaticInit_6FCE08 ,2 ,0 ,0 ,2 ,0 ,0 ,0 ,1);
+     gCodeObjectTemplates_6F9038[113] = CodeObjectTemplate_6C(295 ,8 ,2 ,0 ,0 ,1 ,0 ,0 ,0 ,kFpZeroForStaticInit_6FCE08 ,kFpZeroForStaticInit_6FCE08 ,-1 ,1 ,1 ,4 ,3 ,0 ,kFpZeroForStaticInit_6FCE08 ,kFpZeroForStaticInit_6FCE08 ,kFpZeroForStaticInit_6FCE08 ,kFpZeroForStaticInit_6FCE08 ,5 ,0 ,1 ,1 ,0 ,0 ,1 ,1);
+     gCodeObjectTemplates_6F9038[114] = CodeObjectTemplate_6C(128 ,1 ,3 ,0 ,0 ,1 ,7 ,0 ,1 ,kFpPoint4_6F8FE8 ,kFpZeroForStaticInit_6FCE08 ,50 ,1 ,1 ,4 ,0 ,0 ,kFpZeroForStaticInit_6FCE08 ,kFpZeroForStaticInit_6FCE08 ,kFpZeroForStaticInit_6FCE08 ,kFpZeroForStaticInit_6FCE08 ,28 ,4 ,1 ,1 ,1 ,1 ,0 ,1);
+     gCodeObjectTemplates_6F9038[115] = CodeObjectTemplate_6C(192 ,0 ,3 ,259 ,259 ,1 ,8 ,0 ,2 ,kFpPoint4_6F8FE8 ,kFpZeroForStaticInit_6FCE08 ,8 ,1 ,1 ,1 ,0 ,0 ,kFpZeroForStaticInit_6FCE08 ,kFpQuarter_6FCE60 ,kFpQuarter_6FCE60 ,kFpQuarter_6FCE60 ,0 ,0 ,1 ,1 ,1 ,0 ,0 ,1);
 diff --git a/Source/Object_3C.cpp b/Source/Object_3C.cpp
 index 42e3792..b394eb1 100644
 --- a/Source/Object_3C.cpp
@@ -2559,7 +3572,7 @@ index a764cad..37cc7ea 100644
      EXPORT void TickObject_5283C0(s32 a2);
      EXPORT char_type OnObjectTouched_5288B0(Sprite* a2);
 diff --git a/Source/Particle_4C.cpp b/Source/Particle_4C.cpp
-index 57cd24e..e650f3b 100644
+index 57cd24e..2e37a59 100644
 --- a/Source/Particle_4C.cpp
 +++ b/Source/Particle_4C.cpp
 @@ -30,8 +30,14 @@ EXTERN_GLOBAL(Fix16, dword_6FD4CC);
@@ -2578,7 +3591,7 @@ index 57cd24e..e650f3b 100644
  
  DEFINE_GLOBAL(Fix16, stru_6FD388, 0x6FD388);
 diff --git a/Source/Particle_8.cpp b/Source/Particle_8.cpp
-index e420a03..ed70fc0 100644
+index e420a03..3b90d11 100644
 --- a/Source/Particle_8.cpp
 +++ b/Source/Particle_8.cpp
 @@ -1,4 +1,5 @@
@@ -2673,7 +3686,7 @@ index 7450d4b..ee451d7 100644
      Fix16 diff_x = x2 - x1;
      Fix16 diff_y = y2 - y1;
 diff --git a/Source/PedGroup.cpp b/Source/PedGroup.cpp
-index 7b8d917..375a2a5 100644
+index 7b8d917..395d541 100644
 --- a/Source/PedGroup.cpp
 +++ b/Source/PedGroup.cpp
 @@ -678,6 +678,9 @@ char_type PedGroup::MergeWithOtherGroup_4C9B60(Ped* pPed)
@@ -2832,7 +3845,7 @@ index 292fa4c..96b69ad 100644
      GetHiScoreHscFileName_56BCF0(FileName);
  
 diff --git a/Source/Police_38.cpp b/Source/Police_38.cpp
-index c6d5b6e..8bc8119 100644
+index c6d5b6e..c964a3f 100644
 --- a/Source/Police_38.cpp
 +++ b/Source/Police_38.cpp
 @@ -1,4 +1,5 @@
@@ -2869,7 +3882,7 @@ index c6d5b6e..8bc8119 100644
                  switch (field_10_subObj->field_20_crew_type)
                  {
 diff --git a/Source/Police_7B8.cpp b/Source/Police_7B8.cpp
-index 7f4c396..4811a0b 100644
+index 7f4c396..3501f77 100644
 --- a/Source/Police_7B8.cpp
 +++ b/Source/Police_7B8.cpp
 @@ -1,4 +1,5 @@
@@ -2913,8 +3926,24 @@ index 7f4c396..4811a0b 100644
      {
          return false;
      }
+diff --git a/Source/PublicTransport.cpp b/Source/PublicTransport.cpp
+index 9b72d26..876efdc 100644
+--- a/Source/PublicTransport.cpp
++++ b/Source/PublicTransport.cpp
+@@ -873,6 +873,11 @@ MATCH_FUNC(0x5794b0)
+ void PublicTransport_181C::SetupTrainAndBusStops_5794B0()
+ {
+     char Buffer[8];
++#ifdef N64
++    // Global, and it only went up: a second game on the same power-on went on walking past the end of the 100 stations of field_0_stations,
++    // so whatever memory followed was taken for bus stops.
++    gStationCount_6FF1CC = 0;
++#endif
+     byte_6FF1CD = 0;
+     dword_6FF1D0 = 0;
+     if (!bSkip_trains_67D550)
 diff --git a/Source/ScriptManager_C1EA8.cpp b/Source/ScriptManager_C1EA8.cpp
-index 7e44912..8f2bb3f 100644
+index 7e44912..7a6840c 100644
 --- a/Source/ScriptManager_C1EA8.cpp
 +++ b/Source/ScriptManager_C1EA8.cpp
 @@ -217,12 +217,12 @@ void ScriptManager_C1EA8::SaveGame_511E10(char_type* pFileName)
@@ -3061,7 +4090,7 @@ index 7e44912..8f2bb3f 100644
      field_310_finish_score = 0;
      field_314_total_missions = 0;
 diff --git a/Source/ScriptManager_C1EA8.hpp b/Source/ScriptManager_C1EA8.hpp
-index ff78f59..4a37870 100644
+index ff78f59..06746e9 100644
 --- a/Source/ScriptManager_C1EA8.hpp
 +++ b/Source/ScriptManager_C1EA8.hpp
 @@ -726,8 +726,14 @@ class ScriptManager_C1EA8
@@ -3112,7 +4141,7 @@ index 7896539..c620782 100644
  
  // Converts a cycle count from get_rdtsc_5BEE90 for the profiler display (dword_705334 is the
 diff --git a/Source/TextureCache_15D8.cpp b/Source/TextureCache_15D8.cpp
-index ad7461e..9ca516b 100644
+index ad7461e..2d30815 100644
 --- a/Source/TextureCache_15D8.cpp
 +++ b/Source/TextureCache_15D8.cpp
 @@ -7,10 +7,18 @@
@@ -3213,6 +4242,21 @@ index ad7461e..9ca516b 100644
  
      for (u16 palId = 0; palId < field_15D6_pal_count; palId++)
      {
+diff --git a/Source/TrafficLights_194.cpp b/Source/TrafficLights_194.cpp
+index ce99424..818d57a 100644
+--- a/Source/TrafficLights_194.cpp
++++ b/Source/TrafficLights_194.cpp
+@@ -88,8 +88,8 @@ void TrafficLight_20::Init_5C1D00(u8 x, u8 y, u8 w, u8 h)
+         // OK
+         gObject_5C_6F8F84->NewPhysicsObj_5299B0(objects::traffic_light_hull_170, Fix16(x + (w / 2)), Fix16(y) - kFpOne_7055E4, kFpTwo_7055E0 + zpos, kAng180_705762);
+         field_0_north_headlight_obj = gObject_5C_6F8F84->NewPhysicsObj_5299B0(objects::traffic_light_lighting_255,
+-                                                          Fix16(x + (w / 2)) - kFpThreeThirtySeconds_7055FC - kFpOne_7055E4,
+-                                                          Fix16(y),
++                                                          Fix16(x + (w / 2)),
++                                                          Fix16(y) - kFpOne_7055E4 - kFpThreeThirtySeconds_7055FC,
+                                                           zpos + kFpTwo_7055E0,
+                                                           kAng180_705762);
+         field_0_north_headlight_obj->SetSpriteIdOffset_5290C0(0);
 diff --git a/Source/Weapon_30.cpp b/Source/Weapon_30.cpp
 index b472010..a63b169 100644
 --- a/Source/Weapon_30.cpp
@@ -3422,7 +4466,7 @@ index 35ddde0..4cb0902 100644
                                                           Fix16& pTransY,
                                                           Fix16& pRotTransX,
 diff --git a/Source/cSampleManager.cpp b/Source/cSampleManager.cpp
-index 13f9b85..cdf8def 100644
+index 13f9b85..05bbb87 100644
 --- a/Source/cSampleManager.cpp
 +++ b/Source/cSampleManager.cpp
 @@ -3,6 +3,12 @@
@@ -3561,10 +4605,20 @@ index 04749c3..60da66b 100644
          if (field_38_velocity < threshold)
          {
 diff --git a/Source/crt_stubs.cpp b/Source/crt_stubs.cpp
-index 48660a4..14b4f9e 100644
+index 48660a4..7efaf95 100644
 --- a/Source/crt_stubs.cpp
 +++ b/Source/crt_stubs.cpp
-@@ -7,7 +7,15 @@ namespace crt
+@@ -1,18 +1,36 @@
+ #include "crt_stubs.hpp"
+ #include "Function.hpp"
+ #include <memory>
++#include <string.h>
+ 
++#ifdef N64
++static bool SmallFree(void* p); // the engine may free with this what it made with new
++#endif
+ namespace crt
+ {
  STUB_FUNC(0x5ED3BB)
  void* __cdecl malloc(size_t Size)
  {
@@ -3580,6 +4634,114 @@ index 48660a4..14b4f9e 100644
  }
  
  STUB_FUNC(0x5ED478)
+ void __cdecl free(void* Block)
+ {
++#ifdef N64
++    if (SmallFree(Block))
++    {
++        return;
++    }
++#endif
+     ::free(Block);
+ }
+ 
+@@ -60,6 +78,69 @@ int __cdecl fgetc(FILE* f)
+ 
+ } // namespace crt
+ 
++#ifdef N64
++// Small objects have a place of their own. In the heap, one that stays (a setting, the name of a file) lands between the big pieces
++// of a game and, when they are freed, the memory is left cut in two there: the next map no longer fits.
++namespace
++{
++template <int Size, int Count>
++struct SmallPool
++{
++    alignas(8) unsigned char mem[Size * Count];
++    unsigned short next[Count]; // free list: index + 1
++    // no initial values: they are used by the constructors of other files, which may run before this one's, and are zero from the start
++    unsigned short head;
++    unsigned short used; // never given out from here on
++    void* get()
++    {
++        int i;
++        if (head)
++        {
++            i = head - 1;
++            head = next[i];
++        }
++        else if (used < Count)
++        {
++            i = used++;
++        }
++        else
++        {
++            return nullptr;
++        }
++        return memset(mem + i * Size, 0, Size);
++    }
++    bool put(void* p)
++    {
++        const size_t off = static_cast<unsigned char*>(p) - mem;
++        if (off >= sizeof(mem))
++        {
++            return false;
++        }
++        const int i = off / Size;
++        next[i] = head;
++        head = i + 1;
++        return true;
++    }
++};
++static SmallPool<32, 128> gSmall32;
++static SmallPool<64, 128> gSmall64;
++
++void* AllocObject(size_t n)
++{
++    void* p = n <= 32 ? gSmall32.get() : n <= 64 ? gSmall64.get() : nullptr;
++    return p ? p : crt::malloc(n);
++}
++} // namespace
++static bool SmallFree(void* p)
++{
++    return p && (gSmall32.put(p) || gSmall64.put(p));
++}
++#define FreeObject crt::free
++#else
++#define AllocObject crt::malloc
++#define FreeObject crt::free
++#endif
++
+ // WARNING: This might cause some mixed new/delete of 2 crt versions due to hooks 
+ // getting applied mid-way. However since after WinMain is called exit() is also
+ // called we never "return" to the hook manager code nor ever remove any hooks therefore
+@@ -67,22 +148,22 @@ int __cdecl fgetc(FILE* f)
+ void* operator new(size_t n) throw(std::bad_alloc)
+ {
+     //printf("new %d\n", n);
+-    return crt::malloc(n);
++    return AllocObject(n);
+ }
+ void operator delete(void* p) throw()
+ {
+-    crt::free(p);
++    FreeObject(p);
+ }
+ 
+ void* operator new[](size_t s) throw(std::bad_alloc)
+ {
+     //printf("new[] %d\n", s);
+-    return crt::malloc(s);
++    return AllocObject(s);
+ }
+ 
+ void operator delete[](void* p) throw()
+ {
+-    crt::free(p);
++    FreeObject(p);
+ }
+ 
+ // Destroys count objects of size bytes at ptr, last to first (like the CRT's `??_M`).
 diff --git a/Source/error.cpp b/Source/error.cpp
 index c8a2b0f..2e3fa8f 100644
 --- a/Source/error.cpp
@@ -3652,7 +4814,7 @@ index 841ccd1..fcd87c7 100644
  #define ostream_type ostream
  #else
 diff --git a/Source/file.cpp b/Source/file.cpp
-index 0b01cdf..b55e57f 100644
+index 0b01cdf..dccd941 100644
 --- a/Source/file.cpp
 +++ b/Source/file.cpp
 @@ -5,6 +5,7 @@
@@ -4009,8 +5171,17 @@ index 7caca6f..1188171 100644
  
    public:
      s32 mValue;
+diff --git a/Source/gbh_graphics.cpp b/Source/gbh_graphics.cpp
+index ebb6ef9..5f5b28c 100644
+--- a/Source/gbh_graphics.cpp
++++ b/Source/gbh_graphics.cpp
+@@ -1,3 +1,4 @@
++#define GBH_POINTERS // this file fills in the pointers themselves
+ #include "gbh_graphics.hpp"
+ #include "Function.hpp"
+ #include "Globals.hpp"
 diff --git a/Source/gbh_graphics.hpp b/Source/gbh_graphics.hpp
-index b558ece..54217bb 100644
+index b558ece..aaa287e 100644
 --- a/Source/gbh_graphics.hpp
 +++ b/Source/gbh_graphics.hpp
 @@ -6,7 +6,7 @@
@@ -4022,11 +5193,34 @@ index b558ece..54217bb 100644
  #define _SET_
  #define _VECTOR_
  namespace std
+@@ -155,6 +155,22 @@ EXTERN_GLOBAL(T_gbh_BlitImage, pgbh_BlitImage);
+ 
+ EXTERN_GLOBAL(T_gbh_BlitBuffer, pgbh_BlitBuffer);
+ 
++#if defined(N64) && !defined(GBH_POINTERS)
++// N64: the renderer is part of the program, so what is called for every tile and sprite is called directly
++extern "C" {
++s32 CC gbh_DrawTile(u32 flags, STexture* t, Vert* v, u8 colour);
++s32 CC gbh_DrawTilePart(u32 flags, STexture* t, Vert* v, s32 colour);
++void CC gbh_DrawQuad(s32 flags, STexture* t, Vert* v, s32 colour);
++void CC gbh_DrawTriangle(s32 flags, STexture* t, Vert* v, u8 colour);
++s32 CC gbh_AddLight(SLight* l);
++}
++#define pgbh_DrawTile gbh_DrawTile
++#define pgbh_DrawTilePart gbh_DrawTilePart
++#define pgbh_DrawQuad gbh_DrawQuad
++#define pgbh_DrawTriangle gbh_DrawTriangle
++#define pgbh_AddLight gbh_AddLight
++#endif
++
+ 
+ EXTERN_GLOBAL(s32, gGBH_GraphicsLoaded_7085E0);
+ 
 diff --git a/Source/gtx_0x106C.cpp b/Source/gtx_0x106C.cpp
-index 649de5d..23b3589 100644
+index 649de5d..0a133a4 100644
 --- a/Source/gtx_0x106C.cpp
 +++ b/Source/gtx_0x106C.cpp
-@@ -24,6 +24,11 @@ DEFINE_GLOBAL(s16, word_703BAA, 0x703BAA);
+@@ -24,6 +24,14 @@ DEFINE_GLOBAL(s16, word_703BAA, 0x703BAA);
  DEFINE_GLOBAL(s16, word_703D98, 0x703D98);
  DEFINE_GLOBAL(s16, word_703C9C, 0x703C9C);
  
@@ -4035,10 +5229,13 @@ index 649de5d..23b3589 100644
 +extern "C" void gta2_n64_rom_copy(void* dst, const void* src, unsigned len); // render_n64.c
 +#endif
 +
++#ifdef N64
++void N64_TileChanged(u16 tile); // MapRenderer.cpp: the lists of the map have the old picture
++#endif
  MATCH_FUNC(0x5AA3B0)
  car_info* gtx_0x106C::get_car_info_5AA3B0(u8 idx)
  {
-@@ -74,7 +79,7 @@ sprite_index* gtx_0x106C::get_sprite_index_5AA440(u16 idx)
+@@ -74,7 +82,7 @@ sprite_index* gtx_0x106C::get_sprite_index_5AA440(u16 idx)
  MATCH_FUNC(0x5AA460)
  u16 gtx_0x106C::GetSpriteTrueIndex_5AA460(s32 sprite_type, s16 sprite_idx)
  {
@@ -4047,7 +5244,29 @@ index 649de5d..23b3589 100644
      switch (sprite_type)
      {
          case sprite_types_enum::car_2:
-@@ -652,6 +657,15 @@ void gtx_0x106C::load_delta_store_5AADD0(u32 dels_chunk_size)
+@@ -194,7 +202,11 @@ s16 gtx_0x106C::GetTruePalette_5AA5F0(s32 palette_type, s16 pal)
+ MATCH_FUNC(0x5AA6A0)
+ BYTE* gtx_0x106C::GetPalData_5AA6A0(u16 a2)
+ {
++#ifdef N64
++    return (BYTE*)field_2C_physical_palettes + 1024 * a2; // one after the other (tools/le2be.py)
++#else
+     return (BYTE*)field_2C_physical_palettes + 4 * ((a2 & 63) + ((a2 & 0xFFFFC0) << 8));
++#endif
+ }
+ 
+ MATCH_FUNC(0x5AA6F0)
+@@ -326,6 +338,9 @@ object_info* gtx_0x106C::get_map_object_info_5AA910(u16 idx)
+ MATCH_FUNC(0x5AA930)
+ void gtx_0x106C::SetTileRemap_5AA930(u16 tile_idx, s16 tile_val)
+ {
++#ifdef N64
++    N64_TileChanged(tile_idx);
++#endif
+     field_40_tile->field_0_tile_mapping[tile_idx] = tile_val;
+ }
+ 
+@@ -652,6 +667,15 @@ void gtx_0x106C::load_delta_store_5AADD0(u32 dels_chunk_size)
  MATCH_FUNC(0x5AADF0)
  void gtx_0x106C::load_tiles_5AADF0(u32 tile_chunk_len)
  {
@@ -4063,7 +5282,7 @@ index 649de5d..23b3589 100644
      field_3C_tiles = (u8*)Memory::Aligned_malloc_4FE510(tile_chunk_len, &field_44_aligned_tiles_size);
      File::Global_Read_4A71C0(field_3C_tiles, tile_chunk_len);
      InitTileMapping_5AA950();
-@@ -672,6 +686,14 @@ void gtx_0x106C::skip_psxt_5AAE30(u32 a1)
+@@ -672,6 +696,14 @@ void gtx_0x106C::skip_psxt_5AAE30(u32 a1)
  MATCH_FUNC(0x5AAE40)
  void gtx_0x106C::load_sprite_graphics_5AAE40(u32 sprg_chunk_len)
  {
@@ -4078,7 +5297,7 @@ index 649de5d..23b3589 100644
      field_34_sprite_graphics = reinterpret_cast<BYTE*>(Memory::Aligned_malloc_4FE510(sprg_chunk_len, &field_38_sprite_graphics_unaligned));
      File::Global_Read_4A71C0(field_34_sprite_graphics, sprg_chunk_len);
  }
-@@ -679,6 +701,16 @@ void gtx_0x106C::load_sprite_graphics_5AAE40(u32 sprg_chunk_len)
+@@ -679,6 +711,16 @@ void gtx_0x106C::load_sprite_graphics_5AAE40(u32 sprg_chunk_len)
  MATCH_FUNC(0x5AAE70)
  void gtx_0x106C::load_physical_palettes_5AAE70(u32 ppal_chunk_size)
  {
@@ -4095,7 +5314,7 @@ index 649de5d..23b3589 100644
      field_2C_physical_palettes = Memory::Aligned_malloc_4FE510(ppal_chunk_size, &field_30_physical_palettes_size);
      File::Global_Read_4A71C0(field_2C_physical_palettes, ppal_chunk_size);
      field_8_physical_palettes_len = ppal_chunk_size >> 10;
-@@ -1216,6 +1248,24 @@ void sprite_delta::Delta_5ABA00(u8* pArray)
+@@ -1216,6 +1258,24 @@ void sprite_delta::Delta_5ABA00(u8* pArray)
  {
      // Inline asm in the original (lodsw, rep movsb). Each entry is a u16 offset from the end
      // of the previous run, a u8 length and that many bytes.
@@ -4120,7 +5339,7 @@ index 649de5d..23b3589 100644
      sprite_delta* pThis = this;
      __asm
      {
-@@ -1239,6 +1289,7 @@ void sprite_delta::Delta_5ABA00(u8* pArray)
+@@ -1239,6 +1299,7 @@ void sprite_delta::Delta_5ABA00(u8* pArray)
          pop esi
          pop edi
      }
@@ -4128,7 +5347,7 @@ index 649de5d..23b3589 100644
  }
  
  // https://decomp.me/scratch/Cc0Dx Not fully working
-@@ -1246,6 +1297,31 @@ MATCH_FUNC(0x5ABA40)
+@@ -1246,6 +1307,31 @@ MATCH_FUNC(0x5ABA40)
  void sprite_delta::Delta_5ABA40(u8* pArray, u32 width)
  {
      // Inline asm in the original (lodsw / loop)
@@ -4160,7 +5379,7 @@ index 649de5d..23b3589 100644
      // Each entry: u16 offset, u8 len, then len bytes written backwards from the end of the row
      __asm
      {
-@@ -1283,6 +1359,7 @@ void sprite_delta::Delta_5ABA40(u8* pArray, u32 width)
+@@ -1283,6 +1369,7 @@ void sprite_delta::Delta_5ABA40(u8* pArray, u32 width)
          pop esi
          pop edi
      }
@@ -4168,7 +5387,7 @@ index 649de5d..23b3589 100644
  }
  
  MATCH_FUNC(0x5abaa0)
-@@ -1297,6 +1374,9 @@ void sprite_index::ClearPixelsOfColour_5ABAA0(u8 clear_target)
+@@ -1297,6 +1384,9 @@ void sprite_index::ClearPixelsOfColour_5ABAA0(u8 clear_target)
  MATCH_FUNC(0x5ABAE0)
  void __stdcall ClearPixelsOfColourInRow_5ABAE0(u8* pData, int width, u8 clear_target)
  {
@@ -4178,7 +5397,7 @@ index 649de5d..23b3589 100644
      u8* pDataIter = pData;
      for (s32 i = 0; i < width; i++)
      {
-@@ -1314,6 +1394,10 @@ void sprite_index::CopyPixels_5ABB00(u8* src)
+@@ -1314,6 +1404,10 @@ void sprite_index::CopyPixels_5ABB00(u8* src)
      for (s32 ypos = 0; ypos < field_5_height; ypos++)
      {
          s32 idx = ypos << 8;
@@ -4190,6 +5409,22 @@ index 649de5d..23b3589 100644
      }
  }
 \ No newline at end of file
+diff --git a/Source/keybrd_0x204.cpp b/Source/keybrd_0x204.cpp
+index 59682ae..bac989b 100644
+--- a/Source/keybrd_0x204.cpp
++++ b/Source/keybrd_0x204.cpp
+@@ -177,7 +177,11 @@ s32 __stdcall keybrd_0x204::GetLayout_4D6000()
+     char_type Buffer[4]; // [esp+0h] [ebp-14h] BYREF
+     char_type pwszKLID[KL_NAMELENGTH]; // [esp+8h] [ebp-Ch] BYREF
+ 
++#ifdef N64
++    memcpy(Buffer, "  \0", sizeof(Buffer)); // the string has only 3 bytes: four were read from it
++#else
+     memcpy(Buffer, kTwoSpacesStr_620D2C, sizeof(Buffer));
++#endif
+ 
+     GetKeyboardLayoutNameA(pwszKLID);
+ 
 diff --git a/Source/map_0x370.cpp b/Source/map_0x370.cpp
 index 0eef09d..980caa6 100644
 --- a/Source/map_0x370.cpp
@@ -4205,7 +5440,7 @@ index 0eef09d..980caa6 100644
  }
  
 diff --git a/Source/memory.cpp b/Source/memory.cpp
-index 77547b6..e2d599b 100644
+index 77547b6..c3b2f63 100644
 --- a/Source/memory.cpp
 +++ b/Source/memory.cpp
 @@ -20,6 +20,18 @@ void* __stdcall Memory::malloc_4FE4D0(size_t Size)
@@ -4309,7 +5544,7 @@ index 524e193..5435a33 100644
          case SCR_BONUSES::NO_BONUS:
 diff --git a/Source/n64_population.h b/Source/n64_population.h
 new file mode 100644
-index 0000000..10defd3
+index 0000000..4df7c8c
 --- /dev/null
 +++ b/Source/n64_population.h
 @@ -0,0 +1,31 @@
@@ -4345,7 +5580,7 @@ index 0000000..10defd3
 +#endif
 +
 diff --git a/Source/ped_flags.hpp b/Source/ped_flags.hpp
-index 842e137..34b403b 100644
+index 842e137..849a8ad 100644
 --- a/Source/ped_flags.hpp
 +++ b/Source/ped_flags.hpp
 @@ -6,6 +6,41 @@
@@ -4424,10 +5659,10 @@ index 842e137..34b403b 100644
  // Bit indices of Ped::field_21C for BitSet32::check_bit
 diff --git a/Source/port_static_init.cpp b/Source/port_static_init.cpp
 new file mode 100644
-index 0000000..28b95cd
+index 0000000..ad97c38
 --- /dev/null
 +++ b/Source/port_static_init.cpp
-@@ -0,0 +0,48 @@
+@@ -0,0 +1,48 @@
 +// Port: run-time replacements for the original executable's static
 +// initialisers (its C runtime start-up, _cinit, built these tables before
 +// WinMain). Upstream's standalone build only runs them from the ImGui debug
@@ -4535,7 +5770,7 @@ index a8f76da..5f9a38b 100644
  
      if (!pPed->is_player_41B0A0())
 diff --git a/Source/sprite.cpp b/Source/sprite.cpp
-index 968482a..e6ff31f 100644
+index 968482a..9214ed9 100644
 --- a/Source/sprite.cpp
 +++ b/Source/sprite.cpp
 @@ -27,9 +27,13 @@
@@ -4553,7 +5788,18 @@ index 968482a..e6ff31f 100644
  static inline void ProjectToScreen_5A5690(Fix16 x, Fix16 y, Fix16 z, Fix16* pOut1, Fix16* pOut2);
  EXTERN_GLOBAL(u16, gDebugColour_626260);
  
-@@ -421,7 +425,7 @@ s16 CarFlags::Delta_48F8B0(u16& sprite_idx, u8& bRet, const u16& a4, const u32&
+@@ -69,6 +73,10 @@ DEFINE_GLOBAL_INIT(Fix16, kFP16Two_7035C8, Fix16(2), 0x7035C8);
+ EXTERN_GLOBAL(s32, window_width_706630);
+ EXTERN_GLOBAL(s32, window_height_706B50);
+ 
++#ifdef N64
++extern "C" int gta2_n64_flat_light(void); // gbh_n64.cpp: 1 = no coloured lights to add to the corners
++extern "C" int gta2_n64_lights_table(void);
++#endif
+ // matched
+ static inline Fix16 __stdcall RoundZToLayer_4B9C70(Fix16& in)
+ {
+@@ -421,7 +429,7 @@ s16 CarFlags::Delta_48F8B0(u16& sprite_idx, u8& bRet, const u16& a4, const u32&
  }
  
  MATCH_FUNC(0x4F76A0)
@@ -4562,7 +5808,7 @@ index 968482a..e6ff31f 100644
  {
  
      // Raw compares: with Fix16 operators VC6 runs out of inline budget and calls the Fix16_Point ctor
-@@ -458,7 +462,7 @@ EXPORT char_type __stdcall ComputeScanlineIntersectionY_4F76A0(Fix16& minX, Fix1
+@@ -458,7 +466,7 @@ EXPORT char_type __stdcall ComputeScanlineIntersectionY_4F76A0(Fix16& minX, Fix1
  }
  
  MATCH_FUNC(0x4F77D0)
@@ -4571,7 +5817,7 @@ index 968482a..e6ff31f 100644
  {
  
      // Same shape as ComputeScanlineIntersectionY_4F76A0, same leftover diff.
-@@ -876,9 +880,9 @@ void Sprite::SetDefaultNumBySpriteType_59E960()
+@@ -876,9 +884,9 @@ void Sprite::SetDefaultNumBySpriteType_59E960()
  }
  
  // RotateAndTranslatePoint_42A720 with the out-of-line Fix16 operator copies
@@ -4584,7 +5830,7 @@ index 968482a..e6ff31f 100644
                                                                  Fix16& pTransX,
                                                                  Fix16& pTransY,
                                                                  Fix16& pRotTransX,
-@@ -958,7 +962,7 @@ s16 Sprite::GetTruePalette_59EAA0()
+@@ -958,7 +966,7 @@ s16 Sprite::GetTruePalette_59EAA0()
  // inline expansions: the unary minus is the out-of-line copy (Negate_4086A0)
  static inline void __stdcall RotateAndTranslatePoint_NegOOL_42A720(Fix16& pInX,
                                                                    Fix16& pInY,
@@ -4593,7 +5839,63 @@ index 968482a..e6ff31f 100644
                                                                    Fix16& pTransX,
                                                                    Fix16& pTransY,
                                                                    Fix16& pRotTransX,
-@@ -1202,6 +1206,23 @@ void Sprite::Draw_59EFF0()
+@@ -1138,10 +1146,55 @@ void Sprite::Draw_59EFF0()
+ 
+     Fix16 new_zpos = RoundZToLayer_4B9C70(field_1C_zpos);
+ 
++#ifdef N64
++    const bool n64_table = gta2_n64_lights_table() != 0;
++    if (n64_table || gta2_n64_flat_light())
++    {
++        // The four corners are at the same height: one division for all of them, and nothing else to do for a sprite off the screen
++        const Camera_0xBC* pCam = gViewCamera_676978;
++        const f32 k = 1.0f / 16384.0f;
++        const f32 depth = 1.0f / (static_cast<f32>(pCam->field_98_cam_pos2.field_8_z.mValue - new_zpos.mValue) * k + 8.0f);
++        const f32 s = static_cast<f32>(pCam->field_60.x.mValue) * k * depth * k;
++        const s32 cam_x = pCam->field_98_cam_pos2.field_0_x.mValue, cam_y = pCam->field_98_cam_pos2.field_4_y.mValue;
++        const f32 ox = static_cast<f32>(static_cast<s32>(pCam->field_70_screen_px_center_x)), oy = static_cast<f32>(static_cast<s32>(pCam->field_74_screen_px_center_y));
++        f32 x0 = 1e9f, x1 = -1e9f, y0 = 1e9f, y1 = -1e9f;
++        for (s32 i = 0; i < 4; i++)
++        {
++            const f32 x = static_cast<f32>(pRect[i].x.mValue - cam_x) * s + ox, y = static_cast<f32>(pRect[i].y.mValue - cam_y) * s + oy;
++            gTileVerts_7036D0[i].x = x;
++            gTileVerts_7036D0[i].y = y;
++            gTileVerts_7036D0[i].z = depth;
++            x0 = x < x0 ? x : x0;
++            x1 = x > x1 ? x : x1;
++            y0 = y < y0 ? y : y0;
++            y1 = y > y1 ? y : y1;
++        }
++        if (n64_table)
++        {
++            // where it is in the world: its light
++            const f32 z = new_zpos.ToFloat();
++            for (s32 i = 0; i < 4; i++)
++            {
++                gTileVerts_7036D0[i + 4].x = static_cast<f32>(pRect[i].x.mValue) * k;
++                gTileVerts_7036D0[i + 4].y = static_cast<f32>(pRect[i].y.mValue) * k;
++                gTileVerts_7036D0[i + 4].z = z;
++            }
++        }
++        if (x1 < -12.0f || y1 < -12.0f || x0 > ox * 2.0f || y0 > oy * 2.0f) // -12: its shadow, down and to the right
++        {
++            return;
++        }
++    }
++    else
++    {
++#endif
+     ProjectWorldPointToScreen_First_4BA4D0(pRect[0], &gTileVerts_7036D0[0], new_zpos);
+     ProjectWorldPointToScreen_4BA4D0(pRect[1], &gTileVerts_7036D0[1], new_zpos);
+     ProjectWorldPointToScreen_4BA4D0(pRect[2], &gTileVerts_7036D0[2], new_zpos);
+     ProjectWorldPointToScreen_4BA4D0(pRect[3], &gTileVerts_7036D0[3], new_zpos);
++#ifdef N64
++    }
++#endif
+     SetUV_4B9BC0(u, v);
+ 
+     Car_BC* pCar = AsCar_40FEB0();
+@@ -1202,6 +1255,23 @@ void Sprite::Draw_59EFF0()
          }
      }
  
@@ -4617,7 +5919,7 @@ index 968482a..e6ff31f 100644
      if (Sprite::has_shadows_59EAE0())
      {
          Vert pShadowVerts[4]; // length 4? strange
-@@ -2669,7 +2690,7 @@ Sprite_8::Sprite_8()
+@@ -2669,7 +2739,7 @@ Sprite_8::Sprite_8()
  }
  
  MATCH_FUNC(0x5A5AA0)
@@ -4626,7 +5928,7 @@ index 968482a..e6ff31f 100644
  {
      outX = (Ang16::cosine_40F520(angle) * (xpos1 - xpos2)) + (Ang16::sine_40F500(angle) * (ypos1 - ypos2));
      outY = (Ang16::sine_40F500(angle) * (xpos2 - xpos1)) + (Ang16::cosine_40F520(angle) * (ypos1 - ypos2));
-@@ -2764,6 +2785,16 @@ bool Sprite_18::PoolUpdate_5A6910(Sprite* a2)
+@@ -2764,6 +2834,16 @@ bool Sprite_18::PoolUpdate_5A6910(Sprite* a2)
          {
              Char_B4* cB4 = field_0->AsCharB4_40FEA0();
              bRet = 0;
@@ -4644,7 +5946,7 @@ index 968482a..e6ff31f 100644
          }
      }
 diff --git a/Source/sprite.hpp b/Source/sprite.hpp
-index 263f693..ccb0ec8 100644
+index 263f693..82fe22a 100644
 --- a/Source/sprite.hpp
 +++ b/Source/sprite.hpp
 @@ -16,8 +16,8 @@ EXTERN_GLOBAL_ARRAY(Vert, gTileVerts_7036D0, 8);
@@ -4695,7 +5997,7 @@ index 263f693..ccb0ec8 100644
  EXTERN_GLOBAL(Sprite_8*, gSprite_8_703820);
  
 diff --git a/Source/text_0x14.cpp b/Source/text_0x14.cpp
-index 78c7432..90f818c 100644
+index 78c7432..8d6ea58 100644
 --- a/Source/text_0x14.cpp
 +++ b/Source/text_0x14.cpp
 @@ -1,4 +1,5 @@
@@ -4704,7 +6006,20 @@ index 78c7432..90f818c 100644
  #include "Function.hpp"
  #include "chunk.hpp"
  #include "error.hpp"
-@@ -82,12 +83,38 @@ void text_0x14::RemapExtendedChars_5B5930(wchar_t* pStr)
+@@ -7,6 +8,12 @@
+ #include "Globals.hpp"
+ #include "gtx_0x106C.hpp"
+ #include "enums.hpp"
++#ifdef N64
++#include "crt_stubs.hpp"
++#include <stdlib.h>
++#include <string.h>
++EXTERN_GLOBAL(FILE*, ghFile_67CFEC);
++#endif
+ 
+ DEFINE_GLOBAL(text_0x14*, gText_0x14_704DFC, 0x704DFC);
+ DEFINE_GLOBAL(text_0x14*, gtext_0x14_6F87F0, 0x6F87F0);
+@@ -82,12 +89,100 @@ void text_0x14::RemapExtendedChars_5B5930(wchar_t* pStr)
      }
  }
  
@@ -4714,10 +6029,72 @@ index 78c7432..90f818c 100644
 +// the blocks outlive the objects and are reused: they are created once, with room for the longest language.
 +// nothrow: only with it can the compiler not assume that new succeeded, and the test after it stays in the code.
 +#define N64_TEXT_SPARE_KEYS 64u
-+#define N64_TEXT_SPARE_BYTES (16u * 1024u)
 +static inline bool N64_TextFits(u32 size, u32 capacity, bool allocated)
 +{
 +    return allocated && size <= capacity;
++}
++
++// Only the keys stay in RAM. The texts (over 300 KB) are read from the cartridge when they are asked for, into the place of the one that has
++// gone the longest without use. The game uses or copies a text right after asking for it, so only a few have to be there at the same time.
++extern "C" void gta2_n64_text_read(char lang, u32 offset, void* dst, u32 size); // main_n64.c
++enum
++{
++    N64_TEXT_SLOTS = 32,
++    N64_TEXT_SLOT_BYTES = 512, // the longest text of a game takes 476
++    N64_TEXT_BIG_BYTES = 24 * 1024 // the credits
++};
++static wchar_t sTextSlot[N64_TEXT_SLOTS][N64_TEXT_SLOT_BYTES / sizeof(wchar_t)];
++static u32 sTextOffset[N64_TEXT_SLOTS]; // in the file; 0 = empty
++static u32 sTextUsed[N64_TEXT_SLOTS];
++static u32 sTextClock;
++static u32 sTextBase; // where the texts start in the file
++static char sTextLang;
++static wchar_t* sTextBig; // until the next text is asked for
++
++static wchar_t* N64_Text(u32 offset)
++{
++    offset += sTextBase;
++    ++sTextClock;
++    if (sTextBig)
++    {
++        free(sTextBig);
++        sTextBig = NULL;
++    }
++    s32 slot = 0;
++    for (s32 i = 0; i < N64_TEXT_SLOTS; ++i)
++    {
++        if (sTextOffset[i] == offset)
++        {
++            sTextUsed[i] = sTextClock;
++            return sTextSlot[i];
++        }
++        if (sTextUsed[i] < sTextUsed[slot])
++        {
++            slot = i;
++        }
++    }
++    wchar_t* pText = sTextSlot[slot];
++    gta2_n64_text_read(sTextLang, offset, pText, N64_TEXT_SLOT_BYTES);
++    sTextOffset[slot] = offset;
++    sTextUsed[slot] = sTextClock;
++    const s32 last = N64_TEXT_SLOT_BYTES / sizeof(wchar_t) - 1;
++    for (s32 i = 0; i <= last; ++i)
++    {
++        if (!pText[i])
++        {
++            return pText;
++        }
++    }
++    pText[last] = 0; // does not fit
++    sTextBig = (wchar_t*)malloc(N64_TEXT_BIG_BYTES);
++    if (!sTextBig)
++    {
++        return pText;
++    }
++    sTextOffset[slot] = 0;
++    gta2_n64_text_read(sTextLang, offset, sTextBig, N64_TEXT_BIG_BYTES);
++    sTextBig[N64_TEXT_BIG_BYTES / sizeof(wchar_t) - 1] = 0;
++    return sTextBig;
 +}
 +#endif
 +
@@ -4743,27 +6120,34 @@ index 78c7432..90f818c 100644
      if (!field_0_tKey.field_0_tKey)
      {
          FatalError_4A38C0(Gta2Error::OutOfMemoryNewOperator, "C:\\Splitting\\Gta2\\Source\\text.cpp", 218);
-@@ -152,7 +179,19 @@ MATCH_FUNC(0x5B5A80)
+@@ -144,7 +239,11 @@ wchar_t* text_0x14::TKeyFind_5B5A50(const char_type* pIdStr)
+     }
+     else
+     {
++#ifdef N64
++        return N64_Text(reinterpret_cast<u32>(pFound->field_0_pwstr));
++#else
+         return pFound->field_0_pwstr;
++#endif
+     }
+ }
+ 
+@@ -152,7 +251,14 @@ MATCH_FUNC(0x5B5A80)
  void text_tdat::TDAT_Load_5B5A80(u32 size)
  {
      field_4_len = size / sizeof(wchar_t);
 +#ifdef N64
-+    static BYTE* sBlock; // see N64_TextFits
-+    static u32 sCapacity;
-+    if (!N64_TextFits(size, sCapacity, sBlock != NULL))
-+    {
-+        delete[] sBlock;
-+        sCapacity = size + N64_TEXT_SPARE_BYTES;
-+        sBlock = new (std::nothrow) BYTE[sCapacity];
-+    }
-+    field_0_data = sBlock;
++    sTextBase = crt::ftell(ghFile_67CFEC); // the texts themselves stay in the cartridge: see N64_Text
++    memset(sTextOffset, 0, sizeof(sTextOffset));
++    File::Global_Seek_4A7140(&size);
++    return;
 +#else
      field_0_data = new BYTE[field_4_len * sizeof(wchar_t)];
 +#endif
  
      if (!field_0_data)
      {
-@@ -198,7 +237,11 @@ u16 text_0x14::ToUpper_5B5AD0(wchar_t a2)
+@@ -198,7 +304,11 @@ u16 text_0x14::ToUpper_5B5AD0(wchar_t a2)
              }
              if (a2 >= 0x80 && a2 <= 0xFF)
              {
@@ -4775,7 +6159,19 @@ index 78c7432..90f818c 100644
              }
              break;
      }
-@@ -395,6 +438,13 @@ bool text_0x14::KeyExists_5B5FA0(const char_type* pIdStr)
+@@ -380,7 +490,11 @@ void text_0x14::Load_5B5E90()
+         }
+     }
+     File::Global_Close_4A70C0();
++#ifdef N64
++    sTextLang = field_10_lang_code;
++#else
+     TDAT_Offsets2Strings_5B59B0(field_8_tDat.field_0_data);
++#endif
+ }
+ 
+ MATCH_FUNC(0x5B5F90)
+@@ -395,6 +509,13 @@ bool text_0x14::KeyExists_5B5FA0(const char_type* pIdStr)
      return TKeyFind_5B59E0(pIdStr);
  }
  
@@ -4789,7 +6185,7 @@ index 78c7432..90f818c 100644
  MATCH_FUNC(0x5B5FB0)
  text_0x14::text_0x14()
  {
-@@ -409,10 +459,22 @@ text_0x14::text_0x14()
+@@ -409,10 +530,22 @@ text_0x14::text_0x14()
      {
          field_10_lang_code = 'e';
      }
@@ -4814,8 +6210,38 @@ index 78c7432..90f818c 100644
 +    text.Load_5B5E90();
 +}
 +#endif
+diff --git a/Source/text_0x14.hpp b/Source/text_0x14.hpp
+index c6ded84..212d284 100644
+--- a/Source/text_0x14.hpp
++++ b/Source/text_0x14.hpp
+@@ -21,10 +21,12 @@ class text_tdat
+ 
+     ~text_tdat() // inline 0x4C2430
+     {
++#ifndef N64 // the block outlives the object: see TDAT_Load_5B5A80
+         if (field_0_data)
+         {
+             delete[] field_0_data;
+         }
++#endif
+         field_0_data = 0;
+     }
+     BYTE* field_0_data;
+@@ -43,10 +45,12 @@ public:
+ 
+     ~text_tkey() // inline 0x4C2400
+     {
++#ifndef N64 // the block outlives the object: see TKEY_Load_5B5960
+         if (field_0_tKey)
+         {
+             delete[] field_0_tKey;
+         }
++#endif
+         field_0_tKey = 0;
+     }
+     text_0xC* field_0_tKey;
 diff --git a/Source/winmain.cpp b/Source/winmain.cpp
-index a150294..8237920 100644
+index a150294..e87056f 100644
 --- a/Source/winmain.cpp
 +++ b/Source/winmain.cpp
 @@ -1013,11 +1013,22 @@ EXPORT void __stdcall ApplyChangedScreenSettings_5D9690()
@@ -4912,7 +6338,7 @@ index a150294..8237920 100644
      u8 bQuit = 0; //  %bl
  
      while (1)
-@@ -2510,6 +2548,218 @@ s32 __stdcall WinMain_5E53F0(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR
+@@ -2510,6 +2548,221 @@ s32 __stdcall WinMain_5E53F0(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR
      return 0;
  }
  
@@ -4953,6 +6379,7 @@ index a150294..8237920 100644
 +extern "C" void gta2_n64_release_hold(); // render_n64.c
 +extern "C" void gta2_n64_show_loading(); // intro_n64.c
 +extern "C" void gta2_ramfs_save_now(); // ramfs_n64.cpp
++extern "C" void gta2_n64_level_change(); // render_n64.c
 +extern "C" s32 Gta2Port_RunLoopSlice()
 +{
 +    s32& state = sPortState_Gta2;
@@ -4968,6 +6395,7 @@ index a150294..8237920 100644
 +        if (bDoFrontEnd_626B68)
 +            {
 +                gta2_port_forget_keys();
++                gta2_n64_level_change();
 +                gta2_n64_show_loading(); // the menu takes a while to load, and the scores of the game that ended are saved here
 +                Frontend::create_4ACFA0();
 +                gFrontend_67DC84->ChangeMenuPage_4B3170(state);
@@ -4975,6 +6403,7 @@ index a150294..8237920 100644
 +            }
 +            else
 +            {
++                gta2_n64_level_change();
 +                gta2_n64_release_hold(); // a new game has its own images: the loading screen must not hide it
 +                InitializeGame_4DA4D0();
 +                if (bStartNetworkGame_7081F0 && !gNetPlay_7071E8.WaitForPlayersSync_5213E0())
@@ -5131,7 +6560,7 @@ index a150294..8237920 100644
  // TODO: order
  MATCH_FUNC(0x4DA740)
  EXPORT void __stdcall Shutdown_4DA740()
-@@ -2626,6 +2876,11 @@ EXPORT char_type __stdcall Start_NetworkGame_5E5A30(HINSTANCE hInstance)
+@@ -2626,6 +2879,11 @@ EXPORT char_type __stdcall Start_NetworkGame_5E5A30(HINSTANCE hInstance)
  MATCH_FUNC(0x5E5D60)
  EXPORT void __stdcall GetGTA2Version_5E5D60(s32* pVerMinor, s32* pVerMajor)
  {
@@ -5143,128 +6572,10 @@ index a150294..8237920 100644
      DWORD dwHandle;
      DWORD dwSize = GetFileVersionInfoSizeA("GTA2.EXE", &dwHandle);
      BYTE* pAlloc = new BYTE[dwSize];
-@@ -2639,4 +2894,5 @@ EXPORT void __stdcall GetGTA2Version_5E5D60(s32* pVerMinor, s32* pVerMajor)
+@@ -2639,4 +2897,5 @@ EXPORT void __stdcall GetGTA2Version_5E5D60(s32* pVerMinor, s32* pVerMajor)
          *pVerMajor = pFileInfo->dwProductVersionMS & 0xFFFF;
      }
      delete[] pAlloc;
 +#endif
  }
 \ No newline at end of file
-diff --git a/Source/Frontend.hpp b/Source/Frontend.hpp
-index e7545b9..38c2b6c 100644
---- a/Source/Frontend.hpp
-+++ b/Source/Frontend.hpp
-@@ -126,8 +126,16 @@ struct MenuPage_0xBCA
- 
-     u16 field_0_number_of_options;
-     u16 field_2_number_of_elements;
-+#ifdef N64
-+    menu_option_0x82 field_4_options_array[11]; // the Options page has 10 rows and "back"
-+#else
-     menu_option_0x82 field_4_options_array[10];
-+#endif
-+#ifdef N64
-+    menu_element_0x6E field_518_elements_array[20]; // the Options page has 10 rows of 2 arrows
-+#else
-     menu_element_0x6E field_518_elements_array[15];
-+#endif
-     kind_beaver_6 field_B8A[10];
-     u16 field_BC6_current_option_idx;
-     s16 field_BC8_default_option_idx;
-diff --git a/Source/TrafficLights_194.cpp b/Source/TrafficLights_194.cpp
-index ce99424..818d57a 100644
---- a/Source/TrafficLights_194.cpp
-+++ b/Source/TrafficLights_194.cpp
-@@ -88,8 +88,8 @@ void TrafficLight_20::Init_5C1D00(u8 x, u8 y, u8 w, u8 h)
-         // OK
-         gObject_5C_6F8F84->NewPhysicsObj_5299B0(objects::traffic_light_hull_170, Fix16(x + (w / 2)), Fix16(y) - kFpOne_7055E4, kFpTwo_7055E0 + zpos, kAng180_705762);
-         field_0_north_headlight_obj = gObject_5C_6F8F84->NewPhysicsObj_5299B0(objects::traffic_light_lighting_255,
--                                                          Fix16(x + (w / 2)) - kFpThreeThirtySeconds_7055FC - kFpOne_7055E4,
--                                                          Fix16(y),
-+                                                          Fix16(x + (w / 2)),
-+                                                          Fix16(y) - kFpOne_7055E4 - kFpThreeThirtySeconds_7055FC,
-                                                           zpos + kFpTwo_7055E0,
-                                                           kAng180_705762);
-         field_0_north_headlight_obj->SetSpriteIdOffset_5290C0(0);
-diff --git a/Source/ObjectDefinitions_8CA8.cpp b/Source/ObjectDefinitions_8CA8.cpp
-index 234cd32..c5cc599 100644
---- a/Source/ObjectDefinitions_8CA8.cpp
-+++ b/Source/ObjectDefinitions_8CA8.cpp
-@@ -346,6 +346,16 @@ void InitMapObjectOverrides()
-     printf("MapObjectOverride_54 array loaded!\n");
- }
- 
-+// Tyre marks (and their copies, see CloneRemappedDefinitions_533C90): steps of game logic in each of their 4 phases. The PC's 45 keep
-+// up to 360 on screen while a car spins, each one a sprite to update and two triangles to draw.
-+#ifdef N64
-+#ifndef N64_SKID_PHASE_STEPS
-+#define N64_SKID_PHASE_STEPS 15
-+#endif
-+#else
-+#define N64_SKID_PHASE_STEPS 45
-+#endif
-+
- void InitCodeObjectTemplates()
- {
-     gCodeObjectTemplates_6F9038[0] = CodeObjectTemplate_6C(149 ,1 ,0 ,0 ,0 ,0 ,0 ,0 ,0 ,kFpZeroForStaticInit_6FCE08 ,kFpZeroForStaticInit_6FCE08 ,0 ,1 ,1 ,4 ,0 ,0 ,kFpOne_6FCE0C ,kFpZeroForStaticInit_6FCE08 ,kFpZeroForStaticInit_6FCE08 ,kFpZeroForStaticInit_6FCE08 ,28 ,0 ,1 ,1 ,0 ,0 ,0 ,1);
-@@ -457,10 +467,10 @@ void InitCodeObjectTemplates()
-     gCodeObjectTemplates_6F9038[106] = CodeObjectTemplate_6C(281 ,1 ,0 ,282 ,0 ,1 ,11 ,13 ,4 ,kFpZeroForStaticInit_6FCE08 ,kFpZeroForStaticInit_6FCE08 ,0 ,1 ,1 ,4 ,0 ,0 ,kFpZeroForStaticInit_6FCE08 , kFpOne64th_6FCEB0 * Fix16(48) , kFpOne64th_6FCEB0 * Fix16(52) ,kFpZeroForStaticInit_6FCE08 ,10 ,0 ,0 ,1 ,0 ,1 ,0 ,1);
-     gCodeObjectTemplates_6F9038[107] = CodeObjectTemplate_6C(282 ,1 ,0 ,0 ,0 ,0 ,0 ,12 ,4 ,kFpZeroForStaticInit_6FCE08 ,kFpZeroForStaticInit_6FCE08 ,0 ,1 ,1 ,4 ,0 ,0 ,kFpZeroForStaticInit_6FCE08 , kFpOne64th_6FCEB0 * Fix16(48) ,kFpOne64th_6FCEB0 * Fix16(52) ,kFpZeroForStaticInit_6FCE08 ,10 ,0 ,0 ,1 ,0 ,0 ,0 ,1);
-     gCodeObjectTemplates_6F9038[108] = CodeObjectTemplate_6C(256 ,1 ,0 ,0 ,0 ,0 ,0 ,0 ,0 ,kFpZeroForStaticInit_6FCE08 ,kFpZeroForStaticInit_6FCE08 ,0 ,1 ,1 ,4 ,0 ,0 ,kFpZeroForStaticInit_6FCE08 ,kFpZeroForStaticInit_6FCE08 ,kFpZeroForStaticInit_6FCE08 ,kFpZeroForStaticInit_6FCE08 ,2 ,0 ,0 ,1 ,0 ,0 ,0 ,1);
--    gCodeObjectTemplates_6F9038[109] = CodeObjectTemplate_6C(253 ,4 ,2 ,0 ,0 ,1 ,0 ,0 ,0 ,kFpZeroForStaticInit_6FCE08 ,kFpZeroForStaticInit_6FCE08 ,0 ,1 ,1 ,4 ,45 ,0 ,kFpZeroForStaticInit_6FCE08 ,kFpZeroForStaticInit_6FCE08 ,kFpZeroForStaticInit_6FCE08 ,kFpZeroForStaticInit_6FCE08 ,2 ,0 ,0 ,2 ,0 ,0 ,0 ,1);
--    gCodeObjectTemplates_6F9038[110] = CodeObjectTemplate_6C(144 ,4 ,2 ,0 ,0 ,1 ,0 ,0 ,0 ,kFpZeroForStaticInit_6FCE08 ,kFpZeroForStaticInit_6FCE08 ,0 ,1 ,1 ,4 ,45 ,0 ,kFpZeroForStaticInit_6FCE08 ,kFpZeroForStaticInit_6FCE08 ,kFpZeroForStaticInit_6FCE08 ,kFpZeroForStaticInit_6FCE08 ,2 ,0 ,0 ,2 ,0 ,0 ,0 ,1);
--    gCodeObjectTemplates_6F9038[111] = CodeObjectTemplate_6C(121 ,4 ,2 ,0 ,0 ,1 ,0 ,0 ,0 ,kFpZeroForStaticInit_6FCE08 ,kFpZeroForStaticInit_6FCE08 ,0 ,1 ,1 ,4 ,45 ,0 ,kFpZeroForStaticInit_6FCE08 ,kFpZeroForStaticInit_6FCE08 ,kFpZeroForStaticInit_6FCE08 ,kFpZeroForStaticInit_6FCE08 ,2 ,0 ,0 ,2 ,0 ,0 ,0 ,1);
--    gCodeObjectTemplates_6F9038[112] = CodeObjectTemplate_6C(118 ,4 ,2 ,0 ,0 ,1 ,0 ,0 ,0 ,kFpZeroForStaticInit_6FCE08 ,kFpZeroForStaticInit_6FCE08 ,0 ,1 ,1 ,4 ,45 ,0 ,kFpZeroForStaticInit_6FCE08 ,kFpZeroForStaticInit_6FCE08 ,kFpZeroForStaticInit_6FCE08 ,kFpZeroForStaticInit_6FCE08 ,2 ,0 ,0 ,2 ,0 ,0 ,0 ,1);
-+    gCodeObjectTemplates_6F9038[109] = CodeObjectTemplate_6C(253 ,4 ,2 ,0 ,0 ,1 ,0 ,0 ,0 ,kFpZeroForStaticInit_6FCE08 ,kFpZeroForStaticInit_6FCE08 ,0 ,1 ,1 ,4 ,N64_SKID_PHASE_STEPS ,0 ,kFpZeroForStaticInit_6FCE08 ,kFpZeroForStaticInit_6FCE08 ,kFpZeroForStaticInit_6FCE08 ,kFpZeroForStaticInit_6FCE08 ,2 ,0 ,0 ,2 ,0 ,0 ,0 ,1);
-+    gCodeObjectTemplates_6F9038[110] = CodeObjectTemplate_6C(144 ,4 ,2 ,0 ,0 ,1 ,0 ,0 ,0 ,kFpZeroForStaticInit_6FCE08 ,kFpZeroForStaticInit_6FCE08 ,0 ,1 ,1 ,4 ,N64_SKID_PHASE_STEPS ,0 ,kFpZeroForStaticInit_6FCE08 ,kFpZeroForStaticInit_6FCE08 ,kFpZeroForStaticInit_6FCE08 ,kFpZeroForStaticInit_6FCE08 ,2 ,0 ,0 ,2 ,0 ,0 ,0 ,1);
-+    gCodeObjectTemplates_6F9038[111] = CodeObjectTemplate_6C(121 ,4 ,2 ,0 ,0 ,1 ,0 ,0 ,0 ,kFpZeroForStaticInit_6FCE08 ,kFpZeroForStaticInit_6FCE08 ,0 ,1 ,1 ,4 ,N64_SKID_PHASE_STEPS ,0 ,kFpZeroForStaticInit_6FCE08 ,kFpZeroForStaticInit_6FCE08 ,kFpZeroForStaticInit_6FCE08 ,kFpZeroForStaticInit_6FCE08 ,2 ,0 ,0 ,2 ,0 ,0 ,0 ,1);
-+    gCodeObjectTemplates_6F9038[112] = CodeObjectTemplate_6C(118 ,4 ,2 ,0 ,0 ,1 ,0 ,0 ,0 ,kFpZeroForStaticInit_6FCE08 ,kFpZeroForStaticInit_6FCE08 ,0 ,1 ,1 ,4 ,N64_SKID_PHASE_STEPS ,0 ,kFpZeroForStaticInit_6FCE08 ,kFpZeroForStaticInit_6FCE08 ,kFpZeroForStaticInit_6FCE08 ,kFpZeroForStaticInit_6FCE08 ,2 ,0 ,0 ,2 ,0 ,0 ,0 ,1);
-     gCodeObjectTemplates_6F9038[113] = CodeObjectTemplate_6C(295 ,8 ,2 ,0 ,0 ,1 ,0 ,0 ,0 ,kFpZeroForStaticInit_6FCE08 ,kFpZeroForStaticInit_6FCE08 ,-1 ,1 ,1 ,4 ,3 ,0 ,kFpZeroForStaticInit_6FCE08 ,kFpZeroForStaticInit_6FCE08 ,kFpZeroForStaticInit_6FCE08 ,kFpZeroForStaticInit_6FCE08 ,5 ,0 ,1 ,1 ,0 ,0 ,1 ,1);
-     gCodeObjectTemplates_6F9038[114] = CodeObjectTemplate_6C(128 ,1 ,3 ,0 ,0 ,1 ,7 ,0 ,1 ,kFpPoint4_6F8FE8 ,kFpZeroForStaticInit_6FCE08 ,50 ,1 ,1 ,4 ,0 ,0 ,kFpZeroForStaticInit_6FCE08 ,kFpZeroForStaticInit_6FCE08 ,kFpZeroForStaticInit_6FCE08 ,kFpZeroForStaticInit_6FCE08 ,28 ,4 ,1 ,1 ,1 ,1 ,0 ,1);
-     gCodeObjectTemplates_6F9038[115] = CodeObjectTemplate_6C(192 ,0 ,3 ,259 ,259 ,1 ,8 ,0 ,2 ,kFpPoint4_6F8FE8 ,kFpZeroForStaticInit_6FCE08 ,8 ,1 ,1 ,1 ,0 ,0 ,kFpZeroForStaticInit_6FCE08 ,kFpQuarter_6FCE60 ,kFpQuarter_6FCE60 ,kFpQuarter_6FCE60 ,0 ,0 ,1 ,1 ,1 ,0 ,0 ,1);
-diff --git a/Source/PublicTransport.cpp b/Source/PublicTransport.cpp
-index 9b72d26..876efdc 100644
---- a/Source/PublicTransport.cpp
-+++ b/Source/PublicTransport.cpp
-@@ -873,6 +873,11 @@ MATCH_FUNC(0x5794b0)
- void PublicTransport_181C::SetupTrainAndBusStops_5794B0()
- {
-     char Buffer[8];
-+#ifdef N64
-+    // Global, and it only went up: a second game on the same power-on went on walking past the end of the 100 stations of field_0_stations,
-+    // so whatever memory followed was taken for bus stops.
-+    gStationCount_6FF1CC = 0;
-+#endif
-     byte_6FF1CD = 0;
-     dword_6FF1D0 = 0;
-     if (!bSkip_trains_67D550)
-diff --git a/Source/text_0x14.hpp b/Source/text_0x14.hpp
-index c6ded84..212d284 100644
---- a/Source/text_0x14.hpp
-+++ b/Source/text_0x14.hpp
-@@ -21,10 +21,12 @@ class text_tdat
- 
-     ~text_tdat() // inline 0x4C2430
-     {
-+#ifndef N64 // the block outlives the object: see TDAT_Load_5B5A80
-         if (field_0_data)
-         {
-             delete[] field_0_data;
-         }
-+#endif
-         field_0_data = 0;
-     }
-     BYTE* field_0_data;
-@@ -43,10 +45,12 @@ public:
- 
-     ~text_tkey() // inline 0x4C2400
-     {
-+#ifndef N64 // the block outlives the object: see TKEY_Load_5B5960
-         if (field_0_tKey)
-         {
-             delete[] field_0_tKey;
-         }
-+#endif
-         field_0_tKey = 0;
-     }
-     text_0xC* field_0_tKey;
